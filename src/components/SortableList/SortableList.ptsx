@@ -1,0 +1,84 @@
+// Rows in an order people set by dragging: a row is dragged by its grip and dropped among
+// the others. The list then writes the new order, the rows' ids joined with commas, into its
+// hidden input and fires `change` on it, which bubbles: the caller listens with `onChange`
+// around the list and saves it. The list never holds data of its own.
+
+import { Publr } from "publr-jsx";
+
+/** Which row is dragged, by id, while one is. */
+export const state = Publr.reactive({ dragging: "" });
+
+/** The row being dragged, while it is. */
+let dragged: HTMLElement | null = null;
+
+const row_of = (target: EventTarget | null): HTMLElement | null => {
+  if (!(target instanceof HTMLElement)) return null;
+  return target.closest("[data-sortable-id]");
+};
+
+export const onSortStart = (event: DragEvent) => {
+  dragged = row_of(event.target);
+  if (!dragged) return;
+  dragged.dataset.dragging = "true";
+  state.dragging = dragged.dataset.sortableId ?? "";
+  event.dataTransfer?.setData("text/plain", dragged.dataset.sortableId ?? "");
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+};
+
+/** Over another row of the same list: the dragged one moves before or after it. */
+export const onSortOver = (event: DragEvent) => {
+  const row = row_of(event.target);
+  if (!dragged || !row || row === dragged || row.parentElement !== dragged.parentElement) return;
+  event.preventDefault();
+  const box = row.getBoundingClientRect();
+  const after = event.clientY > box.top + box.height / 2;
+  row.parentElement?.insertBefore(dragged, after ? row.nextSibling : row);
+};
+
+export const onSortEnd = () => {
+  if (dragged) delete dragged.dataset.dragging;
+  dragged = null;
+  state.dragging = "";
+};
+
+/** Dropped: the rows' ids in their order go into the list's input, which tells of it. */
+export const onSortDrop = (event: DragEvent) => {
+  event.preventDefault();
+  const list = event.currentTarget as HTMLElement;
+  const rows = Array.from(list.querySelectorAll(":scope > [data-sortable-id]")) as HTMLElement[];
+  const input = list.querySelector(":scope > input[data-sortable-order]") as HTMLInputElement | null;
+  onSortEnd();
+  if (!input) return;
+  input.value = rows.map((row) => row.dataset.sortableId ?? "").join(",");
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+export type SortableListProps = {
+  /** SortableRows, in their current order. */
+  children?: JSX.Element;
+  /** The hidden input's name, holding the order after a drop. */
+  name?: string;
+  /** What the list is, for screen readers. */
+  label?: string;
+  classes?: string;
+  id?: string;
+};
+
+export function SortableList({ children, name = "order", label, classes = "", id }: SortableListProps) {
+  return (
+    <div
+      id={id}
+      role="list"
+      aria-label={label}
+      class={["flex flex-col", classes]}
+      data-part="sortable-list"
+      onDragStart={onSortStart}
+      onDragOver={onSortOver}
+      onDrop={onSortDrop}
+      onDragEnd={onSortEnd}
+    >
+      <input type="hidden" name={name} value="" data-sortable-order="" />
+      {children}
+    </div>
+  );
+}

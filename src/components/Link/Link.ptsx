@@ -66,6 +66,9 @@ export type LinkProps = {
   external?: boolean;
   tone?: LinkTone;
   variant?: LinkVariant;
+  /** Its click area covers its nearest positioned parent: a whole table row or card opens
+   * it, other controls in it raised above. */
+  stretched?: boolean;
 };
 
 export function Link({
@@ -77,6 +80,7 @@ export function Link({
   external = false,
   tone = "accent",
   variant = "body-sm",
+  stretched = false,
 }: LinkProps) {
   return (
     <a
@@ -89,6 +93,7 @@ export function Link({
         "transition-colors focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         LINK_VARIANTS[variant],
         LINK_TONES[tone],
+        stretched ? "after:absolute after:inset-0 after:content-['']" : "",
         classes,
       ]}
       data-link-tone={tone}

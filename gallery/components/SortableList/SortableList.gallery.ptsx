@@ -1,0 +1,55 @@
+import { SortableList } from "../../../src/components/SortableList/SortableList.ptsx";
+import { SortableRow } from "../../../src/components/SortableList/SortableRow.ptsx";
+import { Text } from "../../../src/components/Text/Text.ptsx";
+import type { ComponentDemoMeta, ComponentDemoVariant } from "../../gallery-types";
+
+
+export const meta = {
+  name: "sortable-list",
+  label: "SortableList",
+  source: "src/components/SortableList/SortableList.ptsx",
+  kind: "composite",
+  group: "Forms",
+  description: "Rows in an order people set by dragging each by its grip.",
+  tags: ["order", "drag", "reorder", "list"],
+  usage: `<div onChange={saved}><SortableList><SortableRow id="a">…</SortableRow></SortableList></div>`,
+  preview: "inspector",
+  previewLabel: "Three ways to pay",
+  docs: {
+    purpose: ["Lets people set an order by dragging: payment gateways, steps, anything shown in a sequence."],
+    useWhen: ["A short list whose order matters and is set by hand."],
+    avoidWhen: ["Linked records with move buttons and a way to add one: that is ItemList."],
+    rules: [
+      { title: "The caller owns the data", description: "After a drop the list writes the order into its input and fires `change`; the caller saves it and draws the list again." },
+    ],
+    accessibility: ["The grip says Drag to reorder."],
+    composition: ["Each row is a SortableRow holding its icon, text and actions."],
+    agentNotes: ["Listen with `onChange` around the list; the event's target is its input, whose value is the rows' ids joined with commas."],
+    props: [
+      { name: "children", type: "node", description: "SortableRows in order.", required: true },
+      { name: "name", type: "string", description: "The input's name; `order` by default." },
+      { name: "label", type: "string", description: "What the list is, for screen readers." },
+    ],
+  },
+} satisfies ComponentDemoMeta;
+
+export const variants = [
+  {
+    label: "Payment gateways",
+    description: "Three rows to drag into order.",
+    usage: `<div onChange={saved}><SortableList>…</SortableList></div>`,
+    Demo: () => (
+      <SortableList label="Payment gateways">
+        <SortableRow id="bank_transfer">
+          <Text variant="body-sm">Bank transfer</Text>
+        </SortableRow>
+        <SortableRow id="cash_on_delivery">
+          <Text variant="body-sm">Cash on delivery</Text>
+        </SortableRow>
+        <SortableRow id="przelewy24">
+          <Text variant="body-sm">Przelewy24</Text>
+        </SortableRow>
+      </SortableList>
+    ),
+  },
+] satisfies ComponentDemoVariant[];

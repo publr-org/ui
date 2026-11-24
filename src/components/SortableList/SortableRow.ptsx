@@ -1,0 +1,40 @@
+// One row of a SortableList: a grip to drag it by, then what it shows, at the sheet's gutter,
+// a rule under it.
+import { Publr } from "publr-jsx";
+import { Icon } from "../Icon/Icon.ptsx";
+
+export type SortableRowProps = {
+  /** What the list hands back in its order. */
+  id: string;
+  /** What the row shows: its icon, text and actions, left to right. */
+  children?: JSX.Element;
+  /** Where the whole row leads; its grip and the buttons in it stay their own. */
+  href?: string;
+  /** What the row's link is, for screen readers. */
+  label?: string;
+  classes?: string;
+};
+
+export function SortableRow({ id, children, href, label, classes = "" }: SortableRowProps) {
+  return (
+    <div
+      role="listitem"
+      draggable="true"
+      data-sortable-id={id}
+      class={[
+        "relative flex items-center gap-3 border-b border-border bg-card px-5 py-4 transition-colors last:border-b-0 data-[dragging=true]:opacity-50",
+        href ? "hover:bg-muted/40" : "",
+        classes,
+      ]}
+      data-part="sortable-row"
+    >
+      {href && <a href={href} aria-label={label} class="absolute inset-0" data-part="sortable-row-link"></a>}
+      <span class="relative inline-flex shrink-0 cursor-grab text-muted-foreground" title={Publr.t("Drag to reorder")}>
+        <Icon name="grip-vertical" size="sm" />
+      </span>
+      <div class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-4 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto">
+        {children}
+      </div>
+    </div>
+  );
+}
