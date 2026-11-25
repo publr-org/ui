@@ -109,6 +109,11 @@ export const meta = {
         description: "A mark in the tile's corner, over a preview that does not say what the file is (a video's first frame); an optional Icon before it.",
       },
       {
+        name: "AssetCardProgress.width",
+        type: "string",
+        description: "A file on its way up: a thin bar along the tile's foot, filled to this CSS share (`24%`); `value` and `label` for screen readers.",
+      },
+      {
         name: "AssetCardTitle.tone",
         type: '"default" | "overlay"',
         description: "`overlay` reads on the preview, inside an AssetCardCaption.",

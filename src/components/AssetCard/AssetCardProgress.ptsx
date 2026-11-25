@@ -1,0 +1,31 @@
+// A file on its way up: a thin bar inset along the tile's foot, over its preview. `width`
+// is the filled share as CSS (`24%`), worked out by the caller.
+
+export type AssetCardProgressProps = {
+  /** Done, out of 100. */
+  value: number;
+  width: string;
+  /** What is going on, for screen readers: `Uploading harbour.jpg`. */
+  label: string;
+  classes?: string;
+  id?: string;
+};
+
+export function AssetCardProgress({ value, width, label, classes = "", id }: AssetCardProgressProps) {
+  return (
+    <span
+      id={id}
+      role="progressbar"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow={`${value}`}
+      aria-label={label}
+      class={[
+        "pointer-events-none absolute inset-x-3 bottom-3 z-10 h-1 overflow-hidden rounded-full bg-black/25 shadow-sm backdrop-blur-sm",
+        classes,
+      ]}
+    >
+      <span class="block h-full rounded-full bg-white transition-[width] duration-300 ease-out" style={`width: ${width}`}></span>
+    </span>
+  );
+}
