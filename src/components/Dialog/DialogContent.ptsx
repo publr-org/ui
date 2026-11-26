@@ -10,8 +10,9 @@ export type DialogContentProps = {
   id?: string;
   classes?: string;
   /** `full`: the panel fills the screen but a 1rem margin (a comparison, a long table);
+   * `lg`: a wide panel for a task with steps (adding a domain, searching for one);
    * `default` sits a little below the top, as wide as its content asks. */
-  size?: "default" | "full";
+  size?: "default" | "lg" | "full";
   children?: JSX.Element;
 };
 
@@ -31,7 +32,11 @@ export function DialogContent({ id, classes = "", size = "default", children }: 
         id={id}
         class={[
           "relative mx-auto w-full rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl outline-none",
-          size === "full" ? "flex h-full max-w-none flex-col overflow-hidden" : "max-w-md p-5",
+          size === "full"
+            ? "flex h-full max-w-none flex-col overflow-hidden"
+            : size === "lg"
+              ? "max-w-3xl p-6"
+              : "max-w-md p-5",
           classes,
         ]}
         role="dialog"
