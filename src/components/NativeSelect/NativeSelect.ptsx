@@ -23,6 +23,8 @@ export type NativeSelectProps = {
   inset?: boolean;
   /** The text size, as Input's: `md` the form default, `sm` beside small inputs. */
   size?: "sm" | "md";
+  /** Set as the select's `data-value`: which item of a list it belongs to, for its handler. */
+  data?: string;
 };
 
 const SIZE_CLASSES: Record<"sm" | "md", string> = {
@@ -44,6 +46,7 @@ export function NativeSelect({
   required = false,
   inset = false,
   size = "md",
+  data,
 }: NativeSelectProps) {
   return (
     <span
@@ -58,6 +61,7 @@ export function NativeSelect({
         disabled={disabled}
         required={required}
         aria-invalid={invalid}
+        data-value={data}
         onInput={onInput}
         onChange={onChange}
         class={[
