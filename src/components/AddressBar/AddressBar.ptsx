@@ -7,16 +7,19 @@ export type AddressBarProps = {
   address: string;
   /** Before the address: what this preview is, as a chip. */
   label?: JSX.Element;
+  /** After the address: controls for the preview, its viewport say. */
+  actions?: JSX.Element;
   classes?: string;
 };
 
-export function AddressBar({ address, label, classes = "" }: AddressBarProps) {
+export function AddressBar({ address, label, actions, classes = "" }: AddressBarProps) {
   return (
     <div class={["flex min-w-0 items-center gap-2 border-b border-border bg-card px-3 py-2", classes]} data-part="address-bar">
       {label}
-      <div class="flex min-w-0 flex-1 items-center rounded-md border border-input bg-muted/40 px-3 py-1">
+      <div class="flex h-8 min-w-0 flex-1 items-center rounded-lg border border-input bg-muted/40 px-3">
         <Text as="span" variant="body-sm" classes="truncate font-mono">{address}</Text>
       </div>
+      {actions}
     </div>
   );
 }
