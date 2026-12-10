@@ -32,13 +32,7 @@ import { Button } from "../Button/Button.ptsx";
 import { Text } from "../Text/Text.ptsx";
 import { DataTableSelectAll } from "./DataTableSelectAll.ptsx";
 import { DataTableRowSelect } from "./DataTableRowSelect.ptsx";
-import { Pagination } from "../Pagination/Pagination.ptsx";
-import { PaginationContent } from "../Pagination/PaginationContent.ptsx";
-import { PaginationItem } from "../Pagination/PaginationItem.ptsx";
-import { PaginationLink } from "../Pagination/PaginationLink.ptsx";
-import { PaginationPrevious } from "../Pagination/PaginationPrevious.ptsx";
-import { PaginationNext } from "../Pagination/PaginationNext.ptsx";
-import { PaginationEllipsis } from "../Pagination/PaginationEllipsis.ptsx";
+import { PaginationBar, chosen_href } from "../PaginationBar/PaginationBar.ptsx";
 import { DataTableOptions } from "./DataTableOptions.ptsx";
 import { NativeSelect } from "../NativeSelect/NativeSelect.ptsx";
 
@@ -114,20 +108,21 @@ export type DataTableProps = {
   /** What to do with the selection: BulkActions, shown above the rows while any are
    * selected. */
   bulk?: JSX.Element;
-  /** The page links under the rows, more than one page matching: the current one without
-   * an href, a gap without a label. */
-  pages?: Array<{ id: string; label: string; href: string; current: boolean }>;
-  previous_href?: string;
-  next_href?: string;
-  /** Which rows of how many: "21–40 of 300". */
+  /** The PaginationBar under the rows: which rows of how many ("21–40 of 300 items"; empty,
+   * no bar), this page from 1 of how many, the address ending in `page=`, and the page sizes
+   * offered and every page (none past 100), each the address that shows it. */
   range_text?: string;
+  page?: number;
+  page_count?: number;
+  page_href?: string;
+  page_options?: Array<{ label: string; href: string; selected: boolean }>;
+  page_sizes?: Array<{ label: string; href: string; selected: boolean }>;
   /** The view options behind the knob beside Filter, each choice an address: what to sort
-   * by, which way, how many rows a page shows, and the properties: the columns shown, in
+   * by, which way, and the properties: the columns shown, in
    * their order (dragged into another), then the rest. No properties, no knob. */
   sort_options?: Array<{ id: string; label: string; href: string; selected: boolean }>;
   /** Segmented choices: each `key` is the choice's address. */
   direction_options?: Array<{ key: string; label: string; icon: "arrow-up" | "arrow-down"; pressed: boolean }>;
-  page_size_options?: Array<{ key: string; label: string; pressed: boolean }>;
   properties?: Array<{ id: string; label: string; shown: boolean; show_href: string }>;
 };
 
@@ -141,13 +136,14 @@ export const state = Publr.reactive({
   add_filters: [] as NonNullable<DataTableProps["add_filters"]>,
   empty_text: "",
   total: 0,
-  pages: [] as NonNullable<DataTableProps["pages"]>,
-  previous_href: "",
-  next_href: "",
   range_text: "",
+  page: 1,
+  page_count: 1,
+  page_href: "",
+  page_options: [] as NonNullable<DataTableProps["page_options"]>,
+  page_sizes: [] as NonNullable<DataTableProps["page_sizes"]>,
   sort_options: [] as NonNullable<DataTableProps["sort_options"]>,
   direction_options: [] as NonNullable<DataTableProps["direction_options"]>,
-  page_size_options: [] as NonNullable<DataTableProps["page_size_options"]>,
   properties: [] as NonNullable<DataTableProps["properties"]>,
   empty: true,
   request_url: "",
@@ -248,7 +244,7 @@ export const onNavigate = (event: Event) => {
   const url = table_url(anchor.href);
   if (!url) return;
   event.preventDefault();
-  to_top = anchor.closest('[data-part="pagination"]') !== null;
+  to_top = anchor.closest('[data-part="pagination-bar"]') !== null;
   navigate(url, true);
 };
 
@@ -256,6 +252,20 @@ export const onNavigate = (event: Event) => {
 export const goTo = (href: string) => {
   const url = table_url(href);
   if (url) navigate(url, true);
+};
+
+/** A page or a page size the bar chose: the table loads there, scrolled to its top. */
+export const goToPage = (href: string) => {
+  const url = table_url(href);
+  if (!url) return;
+  to_top = true;
+  navigate(url, true);
+};
+
+/** A page, a page number or a size chosen in the bar. */
+export const onPageChoose = (event: Event) => {
+  const href = chosen_href(event);
+  if (href) goToPage(href);
 };
 
 /** A view option picked: its address is its key. */
@@ -445,13 +455,14 @@ Publr.effect(() => {
     state.rows = next.data.rows;
     state.empty = next.data.rows.length === 0;
     state.total = next.data.total;
-    state.pages = next.data.pages;
-    state.previous_href = next.data.previous_href;
-    state.next_href = next.data.next_href;
     state.range_text = next.data.range_text;
+    state.page = next.data.page;
+    state.page_count = next.data.page_count;
+    state.page_href = next.data.page_href;
+    state.page_options = next.data.page_options ?? [];
+    state.page_sizes = next.data.page_sizes ?? [];
     state.sort_options = next.data.sort_options ?? [];
     state.direction_options = next.data.direction_options ?? [];
-    state.page_size_options = next.data.page_size_options ?? [];
     state.properties = next.data.properties ?? [];
     clearSelection();
     state.filters = next.data.filters;
@@ -491,13 +502,14 @@ export function DataTable({
   total = 0,
   selectable = false,
   bulk,
-  pages = [],
-  previous_href = "",
-  next_href = "",
   range_text = "",
+  page = 1,
+  page_count = 1,
+  page_href = "",
+  page_options = [],
+  page_sizes = [],
   sort_options = [],
   direction_options = [],
-  page_size_options = [],
   properties = [],
   search_name = "q",
   children,
@@ -512,13 +524,14 @@ export function DataTable({
   state.empty_text = empty_text;
   state.empty = rows.length === 0;
   state.total = total;
-  state.pages = pages;
-  state.previous_href = previous_href;
-  state.next_href = next_href;
   state.range_text = range_text;
+  state.page = page;
+  state.page_count = page_count;
+  state.page_href = page_href;
+  state.page_options = page_options;
+  state.page_sizes = page_sizes;
   state.sort_options = sort_options;
   state.direction_options = direction_options;
-  state.page_size_options = page_size_options;
   state.properties = properties;
 
   return (
@@ -1014,46 +1027,17 @@ export function DataTable({
               <EmptyDescription>{state.empty_text}</EmptyDescription>
             </Empty>
           )}
-          {state.pages.length > 1 && (
-            <div
-              data-part="pagination"
-              class="flex flex-wrap items-center gap-3 border-t border-border px-5 py-3"
-            >
-              <Text as="span" variant="body-sm" tone="muted" classes="whitespace-nowrap tabular-nums">
-                {state.range_text}
-              </Text>
-              <Pagination classes="flex-1 sm:justify-end">
-                <PaginationContent>
-                  <PaginationItem>
-                    {state.previous_href ? (
-                      <PaginationPrevious href={state.previous_href} onClick={onNavigate} />
-                    ) : (
-                      <PaginationPrevious />
-                    )}
-                  </PaginationItem>
-                  {state.pages.map((link) => (
-                    <PaginationItem key={link.id}>
-                      {link.current ? (
-                        <PaginationLink isActive>{link.label}</PaginationLink>
-                      ) : link.href ? (
-                        <PaginationLink href={link.href} onClick={onNavigate}>
-                          {link.label}
-                        </PaginationLink>
-                      ) : (
-                        <PaginationEllipsis />
-                      )}
-                    </PaginationItem>
-                  ))}
-                  <PaginationItem>
-                    {state.next_href ? (
-                      <PaginationNext href={state.next_href} onClick={onNavigate} />
-                    ) : (
-                      <PaginationNext />
-                    )}
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
-            </div>
+          {state.range_text !== "" && (
+            <PaginationBar
+              range={state.range_text}
+              page={state.page}
+              pages={state.page_count}
+              page_options={state.page_options}
+              page_href={state.page_href}
+              sizes={state.page_sizes}
+              onChoose={onPageChoose}
+              onLink={onNavigate}
+            />
           )}
         </div>
       )}

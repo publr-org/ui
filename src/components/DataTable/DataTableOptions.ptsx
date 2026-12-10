@@ -69,17 +69,6 @@ export function DataTableOptions({ id }: DataTableOptionsProps) {
           </div>
           <div class="flex flex-col gap-1.5">
             <Text as="span" variant="eyebrow-section" tone="muted">
-              {Publr.t("Items per page")}
-            </Text>
-            <SegmentedControl
-              label={Publr.t("Items per page")}
-              tone="contrast"
-              options={state.page_size_options}
-              onSelect={onChoose}
-            />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <Text as="span" variant="eyebrow-section" tone="muted">
               {Publr.t("Properties")}
             </Text>
             <ul class="flex max-h-72 flex-col overflow-y-auto rounded-md border border-border">

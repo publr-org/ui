@@ -1,0 +1,86 @@
+import { PaginationBar } from "../../../src/components/PaginationBar/PaginationBar.ptsx";
+import type { ComponentDemoMeta } from "../../gallery-types";
+
+const sizes = [
+  { label: "10", href: "?per_page=10", selected: false },
+  { label: "20", href: "?per_page=20", selected: false },
+  { label: "50", href: "?", selected: true },
+  { label: "100", href: "?per_page=100", selected: false },
+];
+
+const page_options = [
+  { label: "1", href: "?page=1", selected: false },
+  { label: "2", href: "?page=2", selected: false },
+  { label: "3", href: "?page=3", selected: true },
+  { label: "4", href: "?page=4", selected: false },
+  { label: "5", href: "?page=5", selected: false },
+];
+
+export const meta = {
+  name: "pagination-bar",
+  label: "PaginationBar",
+  source: "src/components/PaginationBar/PaginationBar.ptsx",
+  kind: "composite",
+  group: "Essentials",
+  description: "The bar under a paged list: page size, which items, which page of how many, ‹ ›.",
+  tags: ["pagination", "pages", "page size", "list", "table"],
+  usage: `<PaginationBar range="101–150 of 230 items" page={3} pages={5} page_options={pages} page_href="?page=" sizes={sizes} onChoose={onChoose} />`,
+  preview: "toolbar",
+  previewLabel: "Page 3 of 5, 50 a page",
+  docs: {
+    purpose: [
+      "Every paged list in the admin ends in this bar: full width, a top rule, 40px high. The left side chooses how many items a page shows and says which ones these are; the right side chooses the page from a dropdown of every page, then ‹ and ›.",
+      "The server writes every address (each size, each page, the address ending in `page=`); the bar never builds a query.",
+    ],
+    useWhen: ["A list the server pages, Content's table, the settings lists, the media library."],
+    avoidWhen: ["Infinite scrolling or load-more lists.", "A dialog stepping through a few matches (Earlier, More)."],
+    rules: [
+      {
+        title: "The owner moves",
+        description:
+          "Pass an `onChoose` action from the island that owns the list; it calls `chosen_href(event)` and goes there, by a page load or in place. Without it the dropdowns do nothing.",
+      },
+      {
+        title: "Very long lists get a number field",
+        description:
+          "Past `pages_listed_max` (100) pages the page dropdown becomes a number field; the server sends no page options then.",
+      },
+      {
+        title: "‹ › grey out at the ends",
+        description: "They stay in place, disabled, on the first and the last page.",
+      },
+    ],
+    accessibility: [
+      'A nav landmark named "Pages"; the dropdowns and the number field carry their own names.',
+      "The disabled ‹ › are aria-disabled spans, not dead links.",
+    ],
+    composition: ["Built from NativeSelect, Input and Icon."],
+    agentNotes: [
+      "On small screens the size and page choices hide; the range and ‹ › stay.",
+      "Server code: `admin.pager` in publr gives every field from `?page=` and `?per_page=`.",
+    ],
+    props: [
+      { name: "range", type: "string", description: '"101–150 of 230 items"; the owner hides the bar when empty.', required: true },
+      { name: "page", type: "number", description: "This page, from 1.", required: true },
+      { name: "pages", type: "number", description: "How many pages there are.", required: true },
+      { name: "page_options", type: "{label, href, selected}[]", description: "Every page with its address, up to 100." },
+      { name: "page_href", type: "string", description: "The list's address ending in `page=`.", required: true },
+      { name: "sizes", type: "{label, href, selected}[]", description: "The page sizes offered; none, no size choice." },
+      { name: "onChoose", type: "(event: Event) => void", description: "The owner's action for a size, page or page number chosen." },
+      { name: "onLink", type: "(event: MouseEvent) => void", description: "A click on ‹ or ›, to move in place." },
+    ],
+  },
+} satisfies ComponentDemoMeta;
+
+export function Demo() {
+  return (
+    <PaginationBar
+      range="101–150 of 230 items"
+      page={3}
+      pages={5}
+      page_options={page_options}
+      page_href="?page="
+      sizes={sizes}
+    />
+  );
+}

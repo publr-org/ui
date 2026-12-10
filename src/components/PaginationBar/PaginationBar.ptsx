@@ -1,0 +1,158 @@
+// A paged list's bar, full width under its rows: how many a page shows and which of them
+// these are on the left; which page this is, of how many, and the way to the pages either
+// side on the right. Choosing a page goes straight there. On small screens the two choices
+// hide and the range and ‹ › stay.
+//
+// The bar draws; its owner moves. The owner's `onChoose` action gets the change of the size
+// dropdown, the page dropdown or the page number field, and `chosen_href(event)` answers the
+// address chosen; ‹ and › are links, which `onLink` may follow in place.
+
+import { Publr } from "publr-jsx";
+import { Icon } from "../Icon/Icon.ptsx";
+import { Input } from "../Input/Input.ptsx";
+import { NativeSelect } from "../NativeSelect/NativeSelect.ptsx";
+
+/** The address a change in a PaginationBar chose: a dropdown's option, or the page its number
+ * field names (whole, within the pages, not this one); empty when there is none to go to. */
+/** Past this many pages a number field takes the page dropdown's place: a longer dropdown is
+ * scrolled, not read. The server lists the pages up to it (`pager.pages_listed_max`). */
+export const pages_listed_max = 100;
+
+export const chosen_href = (event: Event): string => {
+  const field = event.target;
+  if (field instanceof HTMLSelectElement) return field.value;
+  if (!(field instanceof HTMLInputElement)) return "";
+  const bar = field.closest<HTMLElement>('[data-part="pagination-bar"]');
+  if (!bar) return "";
+  const number = Number(field.value);
+  const pages = Number(bar.dataset.pages);
+  const page = Number(bar.dataset.page);
+  if (!Number.isInteger(number) || number < 1 || number > pages || number === page) return "";
+  return `${bar.dataset.pageHref ?? ""}${number}`;
+};
+
+export type PaginationBarProps = {
+  id?: string;
+  classes?: string;
+  /** Which items these are, of how many: "1–50 of 500 items". */
+  range: string;
+  /** This page, from 1, and how many there are. */
+  page: number;
+  pages: number;
+  /** Every page, each the address that shows it, for the page dropdown; past
+   * `pages_listed_max` pages a number field takes its place and these are none. */
+  page_options?: Array<{ label: string; href: string; selected: boolean }>;
+  /** The list's address ending in `page=`: a page's number goes after it. */
+  page_href: string;
+  /** The page sizes the list offers, each the address that shows it; none, no choice. */
+  sizes?: Array<{ label: string; href: string; selected: boolean }>;
+  /** The owner's action for a size, a page or a page number chosen: `chosen_href(event)` is
+   * where to go. Without one the choices do nothing. */
+  onChoose?: (event: Event) => void;
+  /** A click on ‹ or ›, for a list that moves in place. */
+  onLink?: (event: MouseEvent) => void;
+};
+
+export function PaginationBar({
+  id,
+  classes = "",
+  range,
+  page,
+  pages,
+  page_options = [],
+  page_href,
+  sizes = [],
+  onChoose,
+  onLink,
+}: PaginationBarProps) {
+  const previous = page > 1 ? `${page_href}${page - 1}` : "";
+  const next = page < pages ? `${page_href}${page + 1}` : "";
+
+  return (
+    <nav
+      id={id}
+      aria-label={Publr.t("Pages")}
+      data-part="pagination-bar"
+      data-page={String(page)}
+      data-pages={String(pages)}
+      data-page-href={page_href}
+      class={[
+        "flex h-10 w-full shrink-0 items-stretch justify-between border-t border-border bg-card text-body-sm text-muted-foreground",
+        classes,
+      ]}
+    >
+      <div class="flex min-w-0 items-stretch">
+        {sizes.length > 0 && (
+          <label class="hidden items-center gap-2 pl-4 sm:flex" data-part="pagination-sizes">
+            <span class="whitespace-nowrap">{Publr.t("Items per page:")}</span>
+            <NativeSelect label={Publr.t("Items per page")} size="sm" inset classes="h-full" onChange={onChoose}>
+              {sizes.map((size) => (
+                <option key={size.href} value={size.href} selected={size.selected}>
+                  {size.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        )}
+        <span
+          class={[
+            "flex items-center whitespace-nowrap px-4 tabular-nums",
+            sizes.length > 0 ? "sm:border-l sm:border-border" : "",
+          ]}
+          data-part="pagination-range"
+        >
+          {range}
+        </span>
+      </div>
+      <div class="flex items-stretch">
+        <span class="hidden items-center gap-2 border-l border-border pr-4 sm:flex" data-part="pagination-page">
+          {pages <= pages_listed_max ? (
+            <NativeSelect label={Publr.t("Page")} size="sm" inset classes="h-full border-l-0" onChange={onChoose}>
+              {page_options.map((option) => (
+                <option key={option.href} value={option.href} selected={option.selected}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <Input
+              type="number"
+              size="sm"
+              inset
+              numeric
+              classes="w-24 self-stretch bg-muted/40"
+              label={Publr.t("Page")}
+              value={String(page)}
+              min="1"
+              max={String(pages)}
+              step="1"
+              inputMode="numeric"
+              onChange={onChoose}
+            />
+          )}
+          <span class="whitespace-nowrap tabular-nums">
+            {Publr.tn("of {count} page", "of {count} pages", pages, { count: String(pages) })}
+          </span>
+        </span>
+        {previous !== "" ? (
+          <a href={previous} class="inline-flex w-10 shrink-0 items-center justify-center border-l border-border text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring cursor-pointer hover:bg-muted hover:text-foreground" aria-label={Publr.t("Go to previous page")} onClick={onLink}>
+            <Icon name="chevron-left" size="sm" />
+          </a>
+        ) : (
+          <span class="inline-flex w-10 shrink-0 items-center justify-center border-l border-border text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring cursor-not-allowed opacity-40" aria-disabled="true" aria-label={Publr.t("Go to previous page")}>
+            <Icon name="chevron-left" size="sm" />
+          </span>
+        )}
+        {next !== "" ? (
+          <a href={next} class="inline-flex w-10 shrink-0 items-center justify-center border-l border-border text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring cursor-pointer hover:bg-muted hover:text-foreground" aria-label={Publr.t("Go to next page")} onClick={onLink}>
+            <Icon name="chevron-right" size="sm" />
+          </a>
+        ) : (
+          <span class="inline-flex w-10 shrink-0 items-center justify-center border-l border-border text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring cursor-not-allowed opacity-40" aria-disabled="true" aria-label={Publr.t("Go to next page")}>
+            <Icon name="chevron-right" size="sm" />
+          </span>
+        )}
+      </div>
+    </nav>
+  );
+}
