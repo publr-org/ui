@@ -26,6 +26,7 @@ export const meta = {
       { name: "placeholder", type: "string", description: "The quiet hint.", default: '"Search"' },
       { name: "size", type: '"lg" | "md"', description: "40px for a side panel, 36px for a popover.", default: "lg" },
       { name: "icon", type: "boolean", description: "The magnifier at the start.", default: "true" },
+      { name: "autofocus", type: "boolean", description: "The cursor goes into the box when it appears, also when drawn after the page loaded: for a search opened by a click. Write it bare; an expression is read once.", default: "false" },
     ],
   },
 } satisfies ComponentDemoMeta;
