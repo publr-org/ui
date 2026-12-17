@@ -1,4 +1,4 @@
-import { commit, keepFocus } from "./MultiSelect.ptsx";
+import { MultiSelectContext } from "./MultiSelect.ptsx";
 import { Icon } from "../Icon/Icon.ptsx";
 import { Text } from "../Text/Text.ptsx";
 
@@ -17,6 +17,7 @@ export function MultiSelectItem({
   disabled = false,
   classes = "",
 }: MultiSelectItemProps) {
+  const { commit, keepFocus } = MultiSelectContext.use();
   return (
     <div
       id={id}

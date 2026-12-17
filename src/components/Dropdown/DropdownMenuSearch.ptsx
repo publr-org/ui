@@ -3,7 +3,7 @@
 // The menu opens with the focus here when it is present.
 import { Publr } from "publr-jsx";
 import { Input } from "../Input/Input.ptsx";
-import { search } from "./Dropdown.ptsx";
+import { DropdownMenuContext } from "./Dropdown.ptsx";
 
 export type DropdownMenuSearchProps = {
   classes?: string;
@@ -18,6 +18,7 @@ export function DropdownMenuSearch({
   label,
   placeholder = "",
 }: DropdownMenuSearchProps) {
+  const { search } = DropdownMenuContext.use();
   return (
     <div class={["p-1 pb-1.5", classes]} data-part="search">
       <Input id={id} type="search" placeholder={placeholder !== "" ? placeholder : Publr.t("Search…")} autocomplete="off" onInput={search} />

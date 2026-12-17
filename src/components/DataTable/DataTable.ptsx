@@ -126,367 +126,7 @@ export type DataTableProps = {
   properties?: Array<{ id: string; label: string; shown: boolean; show_href: string }>;
 };
 
-export const state = Publr.context({
-  address: "",
-  columns: [] as NonNullable<DataTableProps["columns"]>,
-  rows: [] as NonNullable<DataTableProps["rows"]>,
-  filters: [] as NonNullable<DataTableProps["filters"]>,
-  hidden: [] as NonNullable<DataTableProps["hidden"]>,
-  search: "",
-  add_filters: [] as NonNullable<DataTableProps["add_filters"]>,
-  empty_text: "",
-  total: 0,
-  range_text: "",
-  page: 1,
-  page_count: 1,
-  page_href: "",
-  page_options: [] as NonNullable<DataTableProps["page_options"]>,
-  page_sizes: [] as NonNullable<DataTableProps["page_sizes"]>,
-  sort_options: [] as NonNullable<DataTableProps["sort_options"]>,
-  direction_options: [] as NonNullable<DataTableProps["direction_options"]>,
-  properties: [] as NonNullable<DataTableProps["properties"]>,
-  empty: true,
-  request_url: "",
-  busy: false,
-  error: "",
-  revision: 0,
-  selectedRowIds: [] as string[],
-  hiddenRowIds: [] as string[],
-  hiddenColumns: [] as string[],
-  allSelected: false,
-  partiallySelected: false,
-  anySelected: false,
-  selectedCount: 0,
-  /** Every row the filters match is selected, not just the page's. */
-  allMatching: false,
-  visibleCount: 0,
-  selectionRevision: 0,
-});
-
-export const root_ref = Publr.ref<HTMLElement>((element) => {
-  const reconcile = () => {
-    const rows = page_rows();
-    const ids = new Set(rows.map((row) => row.dataset.rowId!));
-    const selected = state.selectedRowIds.filter((id) => ids.has(id));
-    if (selected.length !== state.selectedRowIds.length) selection(selected);
-    state.visibleCount = rows.filter(
-      (row) => !state.hiddenRowIds.includes(row.dataset.rowId!),
-    ).length;
-    state.allSelected = selected.length > 0 && selected.length === rows.length;
-    state.partiallySelected = selected.length > 0 && !state.allSelected;
-  };
-  const observer = new MutationObserver(reconcile);
-  observer.observe(element, { childList: true, subtree: true });
-  reconcile();
-  return () => {
-    clearTimeout(search_timer);
-    observer.disconnect();
-  };
-});
-export const search_ref = Publr.ref<HTMLInputElement>();
-const triggers = new Map<string, HTMLElement>();
-export const trigger_ref = Publr.ref<HTMLElement>((element) => {
-  triggers.set(element.dataset.tableTrigger!, element);
-  return () => {
-    if (triggers.get(element.dataset.tableTrigger!) === element)
-      triggers.delete(element.dataset.tableTrigger!);
-  };
-});
-let search_timer: ReturnType<typeof setTimeout> | undefined = undefined;
-let push_history = false;
-let committed: unknown = null;
-let open_filter = "";
-let to_top = false;
-
-const table_url = (href: string) => {
-  const url = new URL(href, location.href);
-  if (!state.address) return null;
-  const address = new URL(state.address, location.href);
-  return url.origin === address.origin && url.pathname === address.pathname ? url : null;
-};
-
-const result = awaitData(
-  () => {
-    if (!state.request_url) return null;
-    return httpOperation<{
-      data: Required<Omit<DataTableProps, "children" | "search_name" | "id" | "classes">>;
-      context?: unknown;
-    }>(state.request_url, {
-      headers: { Accept: "application/json" },
-    })();
-  },
-  {
-    key: () => ["data-table", state.request_url],
-    cache: { ttl: 15000 },
-  },
-);
-
-const navigate = (url: URL, push: boolean) => {
-  clearTimeout(search_timer);
-  push_history = push;
-  open_filter = url.hash.startsWith("#filter-") ? url.hash.slice(1) : "";
-  url.hash = "";
-  state.error = "";
-  if (state.request_url === url.toString()) result.refresh();
-  else state.request_url = url.toString();
-};
-
-export const onNavigate = (event: Event) => {
-  if (!(event instanceof MouseEvent) || event.defaultPrevented || event.button !== 0) return;
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  const anchor = event.currentTarget;
-  if (
-    !(anchor instanceof HTMLAnchorElement) ||
-    anchor.hasAttribute("download") ||
-    (anchor.target && anchor.target !== "_self")
-  )
-    return;
-  const url = table_url(anchor.href);
-  if (!url) return;
-  event.preventDefault();
-  to_top = anchor.closest('[data-part="pagination-bar"]') !== null;
-  navigate(url, true);
-};
-
-/** The table at an address the server wrote, kept in the history. */
-export const goTo = (href: string) => {
-  const url = table_url(href);
-  if (url) navigate(url, true);
-};
-
-/** A page or a page size the bar chose: the table loads there, scrolled to its top. */
-export const goToPage = (href: string) => {
-  const url = table_url(href);
-  if (!url) return;
-  to_top = true;
-  navigate(url, true);
-};
-
-/** A page, a page number or a size chosen in the bar. */
-export const onPageChoose = (event: Event) => {
-  const href = chosen_href(event);
-  if (href) goToPage(href);
-};
-
-/** A view option picked: its address is its key. */
-export const onChoose = (event: MouseEvent) => {
-  const option = (event.currentTarget as HTMLElement).dataset.option;
-  if (option) goTo(option);
-};
-
-// A shown property dragged onto another takes its place: the table loads with the columns
-// in the new order.
-let dragged = "";
-export const onPropertyDragStart = (event: DragEvent) => {
-  const row = event.currentTarget as HTMLElement;
-  dragged = row.dataset.property ?? "";
-  event.dataTransfer?.setData("text/plain", dragged);
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-};
-export const onPropertyDragOver = (event: DragEvent) => {
-  const row = event.currentTarget as HTMLElement;
-  if (dragged && row.dataset.shown === "true") event.preventDefault();
-};
-export const onPropertyDrop = (event: DragEvent) => {
-  const row = event.currentTarget as HTMLElement;
-  const target = row.dataset.property ?? "";
-  event.preventDefault();
-  if (!dragged || !target || dragged === target || !state.address) return;
-  const order = state.properties.filter((property) => property.shown).map((property) => property.id);
-  const from = order.indexOf(dragged);
-  const to = order.indexOf(target);
-  dragged = "";
-  if (from < 0 || to < 0) return;
-  order.splice(to, 0, ...order.splice(from, 1));
-  const url = new URL(state.address, location.href);
-  url.searchParams.set("columns", order.join(","));
-  url.searchParams.delete("page");
-  navigate(url, true);
-};
-export const onPropertyDragEnd = () => {
-  dragged = "";
-};
-
-/** A field picked to sort by: the option's value is its address. */
-export const onSortField = (event: Event) => {
-  const select = event.target;
-  if (select instanceof HTMLSelectElement && select.value) goTo(select.value);
-};
-
-export const onSubmit = (event: Event) => {
-  const form = event.target;
-  if (!(form instanceof HTMLFormElement) || event.defaultPrevented || form.method !== "get") return;
-  if (form.target && form.target !== "_self") return;
-  const url = table_url(form.action);
-  if (!url) return;
-  event.preventDefault();
-  const params = new URLSearchParams();
-  for (const [name, value] of new FormData(form)) {
-    if (typeof value === "string") params.append(name, value);
-  }
-  url.search = params.toString();
-  navigate(url, true);
-};
-
-export const onSearch = (event: Event) => {
-  const box = event.target;
-  if (!(box instanceof HTMLInputElement)) return;
-  clearTimeout(search_timer);
-  state.request_url = "";
-  state.busy = false;
-  if (event instanceof InputEvent && event.isComposing) return;
-  search_timer = setTimeout(() => {
-    if (root_ref.current?.isConnected && box.isConnected) box.form?.requestSubmit();
-  }, 300);
-};
-
-export const onPopState = () => {
-  const url = table_url(location.href);
-  if (url) navigate(url, false);
-};
-
-const page_rows = () =>
-  [...(root_ref.current?.querySelectorAll<HTMLElement>("[data-row-id]") ?? [])].filter(
-    (row) => row.closest('[data-part="data-table"]') === root_ref.current,
-  );
-
-const selection = (ids: string[]) => {
-  state.selectedRowIds = ids;
-  state.allMatching = false;
-  state.selectedCount = ids.length;
-  state.anySelected = ids.length > 0;
-  state.allSelected = ids.length > 0 && ids.length === page_rows().length;
-  state.partiallySelected = ids.length > 0 && !state.allSelected;
-  state.selectionRevision++;
-};
-
-export const clearSelection = () => {
-  anchor = "";
-  selection([]);
-};
-// A shift-click ticks (or clears) every row from the last one clicked to this one. The
-// click comes before the change, so it says whether shift was held.
-let anchor = "";
-let ranged = false;
-export const rowSelectionClicked = (event: Event) => {
-  ranged = event instanceof MouseEvent && event.shiftKey;
-};
-export const rowSelectionChanged = (event: Event) => {
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
-  const id = input.closest<HTMLElement>("[data-row-id]")?.dataset.rowId;
-  if (!id) return;
-  const order = page_rows()
-    .map((row) => row.dataset.rowId!)
-    .filter((row) => !state.hiddenRowIds.includes(row));
-  const from = ranged && anchor ? order.indexOf(anchor) : -1;
-  const to = order.indexOf(id);
-  const changed =
-    from >= 0 && to >= 0 ? order.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
-  if (from >= 0) document.getSelection()?.removeAllRanges();
-  ranged = false;
-  anchor = id;
-  const kept = state.selectedRowIds.filter((value) => !changed.includes(value));
-  selection(input.checked ? [...kept, ...changed] : kept);
-};
-export const selectMatching = () => {
-  state.allMatching = true;
-  state.selectedCount = state.total;
-  state.selectionRevision++;
-};
-export const pageSelectionChanged = (event: Event) => {
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
-  anchor = "";
-  selection(input.checked ? page_rows().map((row) => row.dataset.rowId!) : []);
-};
-export const toggleColumn = (event: Event) => {
-  const column = (event.currentTarget as HTMLElement).dataset.columnToggle!;
-  state.hiddenColumns = state.hiddenColumns.includes(column)
-    ? state.hiddenColumns.filter((value) => value !== column)
-    : [...state.hiddenColumns, column];
-};
-export const filterRows = (event: Event) => {
-  const query = (event.target as HTMLInputElement).value.trim().toLowerCase();
-  const rows = page_rows();
-  state.hiddenRowIds = rows
-    .filter((row) => row.dataset.search && !row.dataset.search.toLowerCase().includes(query))
-    .map((row) => row.dataset.rowId!);
-  state.visibleCount = rows.length - state.hiddenRowIds.length;
-};
-Publr.effect(() => {
-  const revision = state.selectionRevision;
-  if (!revision) return;
-  root_ref.current?.dispatchEvent(
-    new CustomEvent("datatableselectionchange", {
-      bubbles: true,
-      detail: { selectedRowIds: [...state.selectedRowIds], allMatching: state.allMatching },
-    }),
-  );
-});
-
-export const retry = () => result.refresh();
-/** The rows again, from the server, after something changed them: a `datatablereload`
- * event from within the table asks for it. */
-export const reload = () => {
-  if (state.address) navigate(new URL(state.address, location.href), false);
-};
-
-Publr.effect(() => {
-  state.busy = result.pending();
-  const failed = result.isError();
-  const next = result.peek();
-  if (result.pending()) return;
-  Publr.untrack(() => {
-    const root = root_ref.current;
-    if (!root?.isConnected || !state.request_url) return;
-    if (failed) {
-      state.error = Publr.t("Could not load results. Try again.");
-      return;
-    }
-    if (!next || next === committed) return;
-    if (!next.data || !Array.isArray(next.data.rows) || !table_url(next.data.address)) {
-      state.error = Publr.t("Could not load results. Try again.");
-      return;
-    }
-    committed = next;
-    state.address = next.data.address;
-    state.columns = next.data.columns;
-    state.rows = next.data.rows;
-    state.empty = next.data.rows.length === 0;
-    state.total = next.data.total;
-    state.range_text = next.data.range_text;
-    state.page = next.data.page;
-    state.page_count = next.data.page_count;
-    state.page_href = next.data.page_href;
-    state.page_options = next.data.page_options ?? [];
-    state.page_sizes = next.data.page_sizes ?? [];
-    state.sort_options = next.data.sort_options ?? [];
-    state.direction_options = next.data.direction_options ?? [];
-    state.properties = next.data.properties ?? [];
-    clearSelection();
-    state.filters = next.data.filters;
-    state.hidden = next.data.hidden;
-    state.search = next.data.search;
-    state.add_filters = next.data.add_filters;
-    state.empty_text = next.data.empty_text;
-    state.error = "";
-    root.dispatchEvent(new CustomEvent("datatableload", { bubbles: true, detail: next.context }));
-    if (push_history && location.pathname + location.search !== next.data.address)
-      history.pushState(null, "", next.data.address);
-    if (to_top) root.scrollIntoView({ block: "start" });
-    to_top = false;
-    state.revision++;
-  });
-});
-
-Publr.effect(() => {
-  const revision = state.revision;
-  if (!revision || !open_filter) return;
-  const trigger = triggers.get(open_filter);
-  open_filter = "";
-  if (trigger?.isConnected && trigger.getAttribute("aria-expanded") !== "true") trigger.click();
-});
+export const DataTableContext = Publr.context();
 
 export function DataTable({
   id,
@@ -514,533 +154,893 @@ export function DataTable({
   search_name = "q",
   children,
 }: DataTableProps) {
-  state.address = address;
-  state.columns = columns;
-  state.rows = rows;
-  state.filters = filters;
-  state.hidden = hidden;
-  state.search = search;
-  state.add_filters = add_filters;
-  state.empty_text = empty_text;
-  state.empty = rows.length === 0;
-  state.total = total;
-  state.range_text = range_text;
-  state.page = page;
-  state.page_count = page_count;
-  state.page_href = page_href;
-  state.page_options = page_options;
-  state.page_sizes = page_sizes;
-  state.sort_options = sort_options;
-  state.direction_options = direction_options;
-  state.properties = properties;
+  const shown_address = Publr.state("");
+  const shown_columns = Publr.state([] as NonNullable<DataTableProps["columns"]>);
+  const shown_rows = Publr.state([] as NonNullable<DataTableProps["rows"]>);
+  const shown_filters = Publr.state([] as NonNullable<DataTableProps["filters"]>);
+  const shown_hidden = Publr.state([] as NonNullable<DataTableProps["hidden"]>);
+  const shown_search = Publr.state("");
+  const shown_add_filters = Publr.state([] as NonNullable<DataTableProps["add_filters"]>);
+  const shown_empty_text = Publr.state("");
+  const shown_total = Publr.state(0);
+  const shown_range_text = Publr.state("");
+  const shown_page = Publr.state(1);
+  const shown_page_count = Publr.state(1);
+  const shown_page_href = Publr.state("");
+  const shown_page_options = Publr.state([] as NonNullable<DataTableProps["page_options"]>);
+  const shown_page_sizes = Publr.state([] as NonNullable<DataTableProps["page_sizes"]>);
+  const shown_sort_options = Publr.state([] as NonNullable<DataTableProps["sort_options"]>);
+  const shown_direction_options = Publr.state([] as NonNullable<DataTableProps["direction_options"]>);
+  const shown_properties = Publr.state([] as NonNullable<DataTableProps["properties"]>);
+  const empty = Publr.state(true);
+  const request_url = Publr.state("");
+  const busy = Publr.state(false);
+  const error = Publr.state("");
+  const revision = Publr.state(0);
+  const selectedRowIds = Publr.state([] as string[]);
+  const hiddenRowIds = Publr.state([] as string[]);
+  const hiddenColumns = Publr.state([] as string[]);
+  const allSelected = Publr.state(false);
+  const partiallySelected = Publr.state(false);
+  const anySelected = Publr.state(false);
+  const selectedCount = Publr.state(0);
+  const allMatching = Publr.state(false);
+  const visibleCount = Publr.state(0);
+  const selectionRevision = Publr.state(0);
 
+  const root_ref = Publr.ref<HTMLElement>((element) => {
+    const reconcile = () => {
+      const rows = page_rows();
+      const ids = new Set(rows.map((row) => row.dataset.rowId!));
+      const selected = selectedRowIds.value.filter((id) => ids.has(id));
+      if (selected.length !== selectedRowIds.value.length) selection(selected);
+      visibleCount.value = rows.filter(
+        (row) => !hiddenRowIds.value.includes(row.dataset.rowId!),
+      ).length;
+      allSelected.value = selected.length > 0 && selected.length === rows.length;
+      partiallySelected.value = selected.length > 0 && !allSelected.value;
+    };
+    const observer = new MutationObserver(reconcile);
+    observer.observe(element, { childList: true, subtree: true });
+    reconcile();
+    return () => {
+      clearTimeout(search_timer);
+      observer.disconnect();
+    };
+  });
+  const search_ref = Publr.ref<HTMLInputElement>();
+  const triggers = new Map<string, HTMLElement>();
+  const trigger_ref = Publr.ref<HTMLElement>((element) => {
+    triggers.set(element.dataset.tableTrigger!, element);
+    return () => {
+      if (triggers.get(element.dataset.tableTrigger!) === element)
+        triggers.delete(element.dataset.tableTrigger!);
+    };
+  });
+  let search_timer: number | undefined = undefined;
+  let push_history = false;
+  let committed: unknown = null;
+  let open_filter = "";
+  let to_top = false;
+
+  const table_url = (href: string) => {
+    const url = new URL(href, location.href);
+    if (!shown_address.value) return null;
+    const address = new URL(shown_address.value, location.href);
+    return url.origin === address.origin && url.pathname === address.pathname ? url : null;
+  };
+
+  const result = awaitData(
+    () => {
+      if (!request_url.value) return null;
+      return httpOperation<{
+        data: Required<Omit<DataTableProps, "children" | "search_name" | "id" | "classes">>;
+        context?: unknown;
+      }>(request_url.value, {
+        headers: { Accept: "application/json" },
+      })();
+    },
+    {
+      key: () => ["data-table", request_url.value],
+      cache: { ttl: 15000 },
+    },
+  );
+
+  const navigate = (url: URL, push: boolean) => {
+    clearTimeout(search_timer);
+    push_history = push;
+    open_filter = url.hash.startsWith("#filter-") ? url.hash.slice(1) : "";
+    url.hash = "";
+    error.value = "";
+    if (request_url.value === url.toString()) result.refresh();
+    else request_url.value = url.toString();
+  };
+
+  const onNavigate = (event: Event) => {
+    if (!(event instanceof MouseEvent) || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = event.currentTarget;
+    if (
+      !(anchor instanceof HTMLAnchorElement) ||
+      anchor.hasAttribute("download") ||
+      (anchor.target && anchor.target !== "_self")
+    )
+      return;
+    const url = table_url(anchor.href);
+    if (!url) return;
+    event.preventDefault();
+    to_top = anchor.closest('[data-part="pagination-bar"]') !== null;
+    navigate(url, true);
+  };
+
+  /** The table at an address the server wrote, kept in the history. */
+  const goTo = (href: string) => {
+    const url = table_url(href);
+    if (url) navigate(url, true);
+  };
+
+  /** A page or a page size the bar chose: the table loads there, scrolled to its top. */
+  const goToPage = (href: string) => {
+    const url = table_url(href);
+    if (!url) return;
+    to_top = true;
+    navigate(url, true);
+  };
+
+  /** A page, a page number or a size chosen in the bar. */
+  const onPageChoose = (event: Event) => {
+    const href = chosen_href(event);
+    if (href) goToPage(href);
+  };
+
+  /** A view option picked: its address is its key. */
+  const onChoose = (event: MouseEvent) => {
+    const option = (event.currentTarget as HTMLElement).dataset.option;
+    if (option) goTo(option);
+  };
+
+  // A shown property dragged onto another takes its place: the table loads with the columns
+  // in the new order.
+  let dragged = "";
+  const onPropertyDragStart = (event: DragEvent) => {
+    const row = event.currentTarget as HTMLElement;
+    dragged = row.dataset.property ?? "";
+    event.dataTransfer?.setData("text/plain", dragged);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  };
+  const onPropertyDragOver = (event: DragEvent) => {
+    const row = event.currentTarget as HTMLElement;
+    if (dragged && row.dataset.shown === "true") event.preventDefault();
+  };
+  const onPropertyDrop = (event: DragEvent) => {
+    const row = event.currentTarget as HTMLElement;
+    const target = row.dataset.property ?? "";
+    event.preventDefault();
+    if (!dragged || !target || dragged === target || !shown_address.value) return;
+    const order = shown_properties.value.filter((property) => property.shown).map((property) => property.id);
+    const from = order.indexOf(dragged);
+    const to = order.indexOf(target);
+    dragged = "";
+    if (from < 0 || to < 0) return;
+    order.splice(to, 0, ...order.splice(from, 1));
+    const url = new URL(shown_address.value, location.href);
+    url.searchParams.set("columns", order.join(","));
+    url.searchParams.delete("page");
+    navigate(url, true);
+  };
+  const onPropertyDragEnd = () => {
+    dragged = "";
+  };
+
+  /** A field picked to sort by: the option's value is its address. */
+  const onSortField = (event: Event) => {
+    const select = event.target;
+    if (select instanceof HTMLSelectElement && select.value) goTo(select.value);
+  };
+
+  const onSubmit = (event: Event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || event.defaultPrevented || form.method !== "get") return;
+    if (form.target && form.target !== "_self") return;
+    const url = table_url(form.action);
+    if (!url) return;
+    event.preventDefault();
+    const params = new URLSearchParams();
+    for (const [name, value] of new FormData(form)) {
+      if (typeof value === "string") params.append(name, value);
+    }
+    url.search = params.toString();
+    navigate(url, true);
+  };
+
+  const onSearch = (event: Event) => {
+    const box = event.target;
+    if (!(box instanceof HTMLInputElement)) return;
+    clearTimeout(search_timer);
+    request_url.value = "";
+    busy.value = false;
+    if (event instanceof InputEvent && event.isComposing) return;
+    search_timer = setTimeout(() => {
+      if (root_ref.current?.isConnected && box.isConnected) box.form?.requestSubmit();
+    }, 300);
+  };
+
+  const onPopState = () => {
+    const url = table_url(location.href);
+    if (url) navigate(url, false);
+  };
+
+  const page_rows = () =>
+    [...(root_ref.current?.querySelectorAll<HTMLElement>("[data-row-id]") ?? [])].filter(
+      (row) => row.closest('[data-part="data-table"]') === root_ref.current,
+    );
+
+  const selection = (ids: string[]) => {
+    selectedRowIds.value = ids;
+    allMatching.value = false;
+    selectedCount.value = ids.length;
+    anySelected.value = ids.length > 0;
+    allSelected.value = ids.length > 0 && ids.length === page_rows().length;
+    partiallySelected.value = ids.length > 0 && !allSelected.value;
+    selectionRevision.value++;
+  };
+
+  const clearSelection = () => {
+    anchor = "";
+    selection([]);
+  };
+  // A shift-click ticks (or clears) every row from the last one clicked to this one. The
+  // click comes before the change, so it says whether shift was held.
+  let anchor = "";
+  let ranged = false;
+  const rowSelectionClicked = (event: Event) => {
+    ranged = event instanceof MouseEvent && event.shiftKey;
+  };
+  const rowSelectionChanged = (event: Event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    const id = input.closest<HTMLElement>("[data-row-id]")?.dataset.rowId;
+    if (!id) return;
+    const order = page_rows()
+      .map((row) => row.dataset.rowId!)
+      .filter((row) => !hiddenRowIds.value.includes(row));
+    const from = ranged && anchor ? order.indexOf(anchor) : -1;
+    const to = order.indexOf(id);
+    const changed =
+      from >= 0 && to >= 0 ? order.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
+    if (from >= 0) document.getSelection()?.removeAllRanges();
+    ranged = false;
+    anchor = id;
+    const kept = selectedRowIds.value.filter((value) => !changed.includes(value));
+    selection(input.checked ? [...kept, ...changed] : kept);
+  };
+  const selectMatching = () => {
+    allMatching.value = true;
+    selectedCount.value = shown_total.value;
+    selectionRevision.value++;
+  };
+  const pageSelectionChanged = (event: Event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    anchor = "";
+    selection(input.checked ? page_rows().map((row) => row.dataset.rowId!) : []);
+  };
+  const toggleColumn = (event: Event) => {
+    const column = (event.currentTarget as HTMLElement).dataset.columnToggle!;
+    hiddenColumns.value = hiddenColumns.value.includes(column)
+      ? hiddenColumns.value.filter((value) => value !== column)
+      : [...hiddenColumns.value, column];
+  };
+  const filterRows = (event: Event) => {
+    const query = (event.target as HTMLInputElement).value.trim().toLowerCase();
+    const rows = page_rows();
+    hiddenRowIds.value = rows
+      .filter((row) => row.dataset.search && !row.dataset.search.toLowerCase().includes(query))
+      .map((row) => row.dataset.rowId!);
+    visibleCount.value = rows.length - hiddenRowIds.value.length;
+  };
+  Publr.effect(() => {
+    const revision = selectionRevision.value;
+    if (!revision) return;
+    root_ref.current?.dispatchEvent(
+      new CustomEvent("datatableselectionchange", {
+        bubbles: true,
+        detail: { selectedRowIds: [...selectedRowIds.value], allMatching: allMatching.value },
+      }),
+    );
+  });
+
+  const retry = () => result.refresh();
+  /** The rows again, from the server, after something changed them: a `datatablereload`
+   * event from within the table asks for it. */
+  const reload = () => {
+    if (shown_address.value) navigate(new URL(shown_address.value, location.href), false);
+  };
+
+  Publr.effect(() => {
+    busy.value = result.pending();
+    const failed = result.isError();
+    const next = result.peek();
+    if (result.pending()) return;
+    Publr.untrack(() => {
+      const root = root_ref.current;
+      if (!root?.isConnected || !request_url.value) return;
+      if (failed) {
+        error.value = Publr.t("Could not load results. Try again.");
+        return;
+      }
+      if (!next || next === committed) return;
+      if (!next.data || !Array.isArray(next.data.rows) || !table_url(next.data.address)) {
+        error.value = Publr.t("Could not load results. Try again.");
+        return;
+      }
+      committed = next;
+      shown_address.value = next.data.address;
+      shown_columns.value = next.data.columns;
+      shown_rows.value = next.data.rows;
+      empty.value = next.data.rows.length === 0;
+      shown_total.value = next.data.total;
+      shown_range_text.value = next.data.range_text;
+      shown_page.value = next.data.page;
+      shown_page_count.value = next.data.page_count;
+      shown_page_href.value = next.data.page_href;
+      shown_page_options.value = next.data.page_options ?? [];
+      shown_page_sizes.value = next.data.page_sizes ?? [];
+      shown_sort_options.value = next.data.sort_options ?? [];
+      shown_direction_options.value = next.data.direction_options ?? [];
+      shown_properties.value = next.data.properties ?? [];
+      clearSelection();
+      shown_filters.value = next.data.filters;
+      shown_hidden.value = next.data.hidden;
+      shown_search.value = next.data.search;
+      shown_add_filters.value = next.data.add_filters;
+      shown_empty_text.value = next.data.empty_text;
+      error.value = "";
+      root.dispatchEvent(new CustomEvent("datatableload", { bubbles: true, detail: next.context }));
+      if (push_history && location.pathname + location.search !== next.data.address)
+        history.pushState(null, "", next.data.address);
+      if (to_top) root.scrollIntoView({ block: "start" });
+      to_top = false;
+      revision.value++;
+    });
+  });
+
+  Publr.effect(() => {
+    const revisionNow = revision.value;
+    if (!revisionNow || !open_filter) return;
+    const trigger = triggers.get(open_filter);
+    open_filter = "";
+    if (trigger?.isConnected && trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+  });
+
+  shown_address.value = address;
+  shown_columns.value = columns;
+  shown_rows.value = rows;
+  shown_filters.value = filters;
+  shown_hidden.value = hidden;
+  shown_search.value = search;
+  shown_add_filters.value = add_filters;
+  shown_empty_text.value = empty_text;
+  shown_total.value = total;
+  shown_range_text.value = range_text;
+  shown_page.value = page;
+  shown_page_count.value = page_count;
+  shown_page_href.value = page_href;
+  shown_page_options.value = page_options;
+  shown_page_sizes.value = page_sizes;
+  shown_sort_options.value = sort_options;
+  shown_direction_options.value = direction_options;
+  shown_properties.value = properties;
+  empty.value = rows.length === 0;
   return (
-    <div
-      id={id}
-      class={["flex flex-1 flex-col", classes]}
-      data-part="data-table"
-      ref={root_ref}
-      data-address={state.address}
-      aria-busy={state.busy}
-      onSubmit={onSubmit}
-      onDatatablereload={reload}
-      onWindowPopState={onPopState}
-    >
-      {children}
-      {address && (
-        <div>
-          <FilterBar classes="px-5">
-            {state.filters.map((filter) => (
-              <FilterPill key={filter.id} id={filter.id}>
-                <FilterPillLabel>{filter.label}</FilterPillLabel>
-                {filter.operators.length > 1 ? (
-                  <DropdownMenu classes="flex">
-                    <DropdownMenuTrigger asChild>
-                      <FilterPillOperator label={Publr.t("Change filter operator")}>
-                        {filter.operator}
-                      </FilterPillOperator>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      {filter.operators.map((option) => (
-                        <DropdownMenuCheckboxItem
-                          key={option.label}
-                          onClick={onNavigate}
-                          href={option.href}
-                          checked={option.selected}
-                        >
-                          {option.label}
-                        </DropdownMenuCheckboxItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                ) : (
-                  <FilterPillOperator fixed>{filter.operator}</FilterPillOperator>
-                )}
-                <FilterPillBody attached>
-                  {filter.value_kind !== "none" && (
+    <DataTableContext value={{ shown_address, shown_columns, shown_rows, shown_filters, shown_hidden, shown_search, shown_add_filters, shown_empty_text, shown_total, shown_range_text, shown_page, shown_page_count, shown_page_href, shown_page_options, shown_page_sizes, shown_sort_options, shown_direction_options, shown_properties, empty, request_url, busy, error, revision, selectedRowIds, hiddenRowIds, hiddenColumns, allSelected, partiallySelected, anySelected, selectedCount, allMatching, visibleCount, selectionRevision, root_ref, search_ref, trigger_ref, onNavigate, goTo, goToPage, onPageChoose, onChoose, onPropertyDragStart, onPropertyDragOver, onPropertyDrop, onPropertyDragEnd, onSortField, onSubmit, onSearch, onPopState, clearSelection, rowSelectionClicked, rowSelectionChanged, selectMatching, pageSelectionChanged, toggleColumn, filterRows, retry, reload }}>
+      <div
+        id={id}
+        class={["flex flex-1 flex-col", classes]}
+        data-part="data-table"
+        ref={root_ref}
+        data-address={shown_address.value}
+        aria-busy={busy.value}
+        onSubmit={onSubmit}
+        onDatatablereload={reload}
+        onWindowPopState={onPopState}
+      >
+        {children}
+        {address && (
+          <div>
+            <FilterBar classes="px-5">
+              {shown_filters.value.map((filter) => (
+                <FilterPill key={filter.id} id={filter.id}>
+                  <FilterPillLabel>{filter.label}</FilterPillLabel>
+                  {filter.operators.length > 1 ? (
                     <DropdownMenu classes="flex">
-                      <DropdownMenuTrigger asChild ref={trigger_ref} data-table-trigger={filter.id}>
-                        <FilterPillValue attached>{filter.value}</FilterPillValue>
+                      <DropdownMenuTrigger asChild>
+                        <FilterPillOperator label={Publr.t("Change filter operator")}>
+                          {filter.operator}
+                        </FilterPillOperator>
                       </DropdownMenuTrigger>
-                      {(filter.value_kind === "day" ||
-                        filter.value_kind === "text" ||
-                        filter.value_kind === "number") && (
-                        <DropdownMenuContent>
-                          <form
-                            onSubmit={onSubmit}
-                            method="get"
-                            action={state.address}
-                            class="flex items-center gap-2 p-1"
+                      <DropdownMenuContent>
+                        {filter.operators.map((option) => (
+                          <DropdownMenuCheckboxItem
+                            key={option.label}
+                            onClick={onNavigate}
+                            href={option.href}
+                            checked={option.selected}
                           >
-                            {filter.carried.map((field) => (
-                              <input
-                                key={field.id}
-                                type="hidden"
-                                name={field.name}
-                                value={field.value}
-                              />
-                            ))}
-                            <input
-                              type="hidden"
-                              name={filter.operator_name}
-                              value={filter.operator_id}
-                            />
-                            <Input
-                              type={
-                                filter.value_kind === "day"
-                                  ? "date"
-                                  : filter.value_kind === "number"
-                                    ? "number"
-                                    : "text"
-                              }
-                              size="sm"
-                              name={filter.name}
-                              value={filter.day}
-                              aria-label={filter.label}
-                              required
-                              classes="w-40"
-                            />
-                            <Button type="submit" size="sm">
-                              {Publr.t("Apply")}
-                            </Button>
-                          </form>
-                        </DropdownMenuContent>
-                      )}
-                      {(filter.value_kind === "number_range" || filter.value_kind === "day_range") && (
-                        <DropdownMenuContent>
-                          <form
-                            onSubmit={onSubmit}
-                            method="get"
-                            action={state.address}
-                            class="flex items-center gap-2 p-1"
-                          >
-                            {filter.carried.map((field) => (
-                              <input
-                                key={field.id}
-                                type="hidden"
-                                name={field.name}
-                                value={field.value}
-                              />
-                            ))}
-                            <input
-                              type="hidden"
-                              name={filter.operator_name}
-                              value={filter.operator_id}
-                            />
-                            <Input
-                              type={filter.value_kind === "day_range" ? "date" : "number"}
-                              size="sm"
-                              name={filter.low_name}
-                              value={filter.low}
-                              aria-label={Publr.t("From")}
-                              required
-                              classes="w-36"
-                            />
-                            <Text as="span" variant="body-sm" tone="muted">
-                              {Publr.t("and")}
-                            </Text>
-                            <Input
-                              type={filter.value_kind === "day_range" ? "date" : "number"}
-                              size="sm"
-                              name={filter.high_name}
-                              value={filter.high}
-                              aria-label={Publr.t("To")}
-                              required
-                              classes="w-36"
-                            />
-                            <Button type="submit" size="sm">
-                              {Publr.t("Apply")}
-                            </Button>
-                          </form>
-                        </DropdownMenuContent>
-                      )}
-                      {filter.value_kind === "span" && (
-                        <DropdownMenuContent>
-                          <form
-                            onSubmit={onSubmit}
-                            method="get"
-                            action={state.address}
-                            class="flex items-center gap-2 p-1"
-                          >
-                            {filter.carried.map((field) => (
-                              <input
-                                key={field.id}
-                                type="hidden"
-                                name={field.name}
-                                value={field.value}
-                              />
-                            ))}
-                            <input
-                              type="hidden"
-                              name={filter.operator_name}
-                              value={filter.operator_id}
-                            />
-                            <Input
-                              type="number"
-                              size="sm"
-                              name={filter.count_name}
-                              value={filter.count}
-                              aria-label={Publr.t("How many")}
-                              required
-                              classes="w-20"
-                            />
-                            <NativeSelect size="sm" name={filter.unit_name} label={Publr.t("Unit")} classes="w-28">
-                              <option value="d" selected={filter.unit === "d"}>
-                                {Publr.t("days")}
-                              </option>
-                              <option value="w" selected={filter.unit === "w"}>
-                                {Publr.t("weeks")}
-                              </option>
-                              <option value="m" selected={filter.unit === "m"}>
-                                {Publr.t("months")}
-                              </option>
-                              <option value="y" selected={filter.unit === "y"}>
-                                {Publr.t("years")}
-                              </option>
-                            </NativeSelect>
-                            <Button type="submit" size="sm">
-                              {Publr.t("Apply")}
-                            </Button>
-                          </form>
-                        </DropdownMenuContent>
-                      )}
-                      {filter.value_kind === "choice" && (
-                        <DropdownMenuContent>
-                          {filter.searchable && <DropdownMenuSearch placeholder={Publr.t("Search options")} />}
-                          {filter.options.map((option) => (
-                            <DropdownMenuCheckboxItem
-                              key={option.label}
-                              onClick={onNavigate}
-                              href={option.href}
-                              checked={option.selected}
-                            >
-                              {option.label}
-                            </DropdownMenuCheckboxItem>
-                          ))}
-                          {filter.reset_href && <DropdownMenuSeparator />}
-                          {filter.reset_href && (
-                            <DropdownMenuItem onClick={onNavigate} href={filter.reset_href}>
-                              {Publr.t("Reset to Any")}
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      )}
+                            {option.label}
+                          </DropdownMenuCheckboxItem>
+                        ))}
+                      </DropdownMenuContent>
                     </DropdownMenu>
+                  ) : (
+                    <FilterPillOperator fixed>{filter.operator}</FilterPillOperator>
                   )}
-                  {filter.remove_href && (
-                    <FilterPillRemove
-                      onClick={onNavigate}
-                      href={filter.remove_href}
-                      label={Publr.t("Remove filter")}
-                    />
-                  )}
-                </FilterPillBody>
-              </FilterPill>
-            ))}
-            <form method="get" action={state.address} class="flex min-w-40 flex-1 items-stretch">
-              {state.hidden.map((field) => (
-                <input key={field.id} type="hidden" name={field.name} value={field.value} />
-              ))}
-              <Input
-                ref={search_ref}
-                onInput={onSearch}
-                onCompositionEnd={onSearch}
-                inset
-                size="sm"
-                type="search"
-                aria-label={Publr.t("Search table")}
-                name={search_name}
-                value={state.search}
-                placeholder={Publr.t("Type to search")}
-                classes="px-0"
-              />
-            </form>
-            <DropdownMenu classes="flex items-center">
-              <DropdownMenuTrigger asChild>
-                <Button type="button" hierarchy="tertiary" size="sm">
-                  <Icon name="filter-lines" size="sm" />
-                  <span>{Publr.t("Filter")}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="right">
-                {state.add_filters.map((item) => (
-                  <span key={item.label} class="contents">
-                    {item.added ? (
-                      <DropdownMenuItem disabled>{item.label}</DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem onClick={onNavigate} href={item.href}>
-                        {item.label}
-                      </DropdownMenuItem>
-                    )}
-                  </span>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {state.properties.length > 0 && <DataTableOptions />}
-          </FilterBar>
-        </div>
-      )}
-      {state.error && (
-        <div role="alert" class="flex items-center gap-3 px-5 py-3">
-          <Text variant="body-md">{state.error}</Text>
-          <Button hierarchy="secondary" size="sm" onClick={retry}>
-            {Publr.t("Retry")}
-          </Button>
-        </div>
-      )}
-      {selectable && bulk}
-      {selectable && state.allSelected && state.total > state.rows.length && (
-        <div
-          data-part="select-matching"
-          class="flex flex-wrap items-center justify-center gap-x-2 border-b border-border bg-muted/40 px-5 py-1.5"
-        >
-          {state.allMatching ? (
-            <span class="contents">
-              <Text as="span" variant="body-sm">
-                {Publr.tn(
-                  "All {count} matching are selected.",
-                  "All {count} matching are selected.",
-                  state.total,
-                )}
-              </Text>
-              <Button type="button" hierarchy="link" size="sm" onClick={clearSelection}>
-                {Publr.t("Clear selection")}
-              </Button>
-            </span>
-          ) : (
-            <span class="contents">
-              <Text as="span" variant="body-sm">
-                {Publr.tn(
-                  "All {count} on this page are selected.",
-                  "All {count} on this page are selected.",
-                  state.rows.length,
-                )}
-              </Text>
-              <Button type="button" hierarchy="link" size="sm" onClick={selectMatching}>
-                {Publr.tn("Select all {count} matching", "Select all {count} matching", state.total)}
-              </Button>
-            </span>
-          )}
-        </div>
-      )}
-      {address && (
-        <div class="flex flex-1 flex-col">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {selectable && (
-                  <TableHead classes="w-0 pr-1">
-                    <DataTableSelectAll classes="block" />
-                  </TableHead>
-                )}
-                {state.columns.map((column) => (
-                  <TableHead
-                    key={column.id}
-                    data-align={column.align}
-                    classes="first-of-type:pl-5 data-[align=end]:text-right"
-                  >
-                    {column.menu.length > 0 ? (
-                      <DropdownMenu classes="inline-flex">
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            data-sort-active={column.active ? "true" : "false"}
-                            class="inline-flex cursor-pointer items-center gap-1 rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[sort-active=true]:text-foreground"
-                          >
-                            <Text as="span" variant="body-sm" tone="default">
-                              {column.label}
-                            </Text>
-                            {column.sort === "asc" && <Icon name="arrow-up" size="xs" />}
-                            {column.sort === "desc" && <Icon name="arrow-down" size="xs" />}
-                          </button>
+                  <FilterPillBody attached>
+                    {filter.value_kind !== "none" && (
+                      <DropdownMenu classes="flex">
+                        <DropdownMenuTrigger asChild ref={trigger_ref} data-table-trigger={filter.id}>
+                          <FilterPillValue attached>{filter.value}</FilterPillValue>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent>
-                          {column.menu.map((item) => (
-                            <DropdownMenuItem key={item.id} onClick={onNavigate} href={item.href}>
-                              {item.icon === "arrow-up" ? (
-                                <Icon name="arrow-up" size="sm" />
-                              ) : item.icon === "arrow-down" ? (
-                                <Icon name="arrow-down" size="sm" />
-                              ) : item.icon === "arrow-left" ? (
-                                <Icon name="arrow-left" size="sm" />
-                              ) : item.icon === "arrow-right" ? (
-                                <Icon name="arrow-right" size="sm" />
-                              ) : item.icon === "eye-off" ? (
-                                <Icon name="eye-off" size="sm" />
-                              ) : (
-                                <Icon name="filter-lines" size="sm" />
-                              )}
-                              {item.label}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : column.href ? (
-                      <Link
-                        onClick={onNavigate}
-                        href={column.href}
-                        variant="body-sm"
-                        tone="quiet"
-                        data-sort-active={column.active ? "true" : "false"}
-                        classes="data-[sort-active=true]:text-foreground"
-                      >
-                        {column.label}
-                      </Link>
-                    ) : (
-                      column.label
-                    )}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {state.rows.map((row) => (
-                <TableRow key={row.id} data-row-id={row.id}>
-                  {selectable && (
-                    <TableCell classes="w-0 pr-1">
-                      <DataTableRowSelect classes="block" />
-                    </TableCell>
-                  )}
-                  {row.cells.map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      data-cell-kind={cell.kind}
-                      classes="first-of-type:pl-5 data-[cell-kind=numeric]:whitespace-nowrap data-[cell-kind=numeric]:tabular-nums data-[cell-kind=amount]:whitespace-nowrap data-[cell-kind=amount]:text-right data-[cell-kind=amount]:tabular-nums data-[cell-kind=action]:text-right"
-                    >
-                      {cell.kind === "thumbs" ? (
-                        <span class="inline-flex items-center gap-1">
-                          {cell.items.map((item) => (
-                            <span key={item.id} class="contents">
-                              {item.thumb ? (
-                                <img
-                                  src={item.thumb}
-                                  alt={item.label}
-                                  title={item.label}
-                                  loading="lazy"
-                                  class="size-8 rounded object-cover"
+                        {(filter.value_kind === "day" ||
+                          filter.value_kind === "text" ||
+                          filter.value_kind === "number") && (
+                          <DropdownMenuContent>
+                            <form
+                              onSubmit={onSubmit}
+                              method="get"
+                              action={shown_address.value}
+                              class="flex items-center gap-2 p-1"
+                            >
+                              {filter.carried.map((field) => (
+                                <input
+                                  key={field.id}
+                                  type="hidden"
+                                  name={field.name}
+                                  value={field.value}
                                 />
-                              ) : (
-                                <Text as="span" variant="body-sm" tone="muted">
-                                  {item.label}
-                                </Text>
-                              )}
-                            </span>
-                          ))}
-                          {cell.text && (
-                            <Text as="span" variant="body-sm" tone="muted">
-                              {cell.text}
-                            </Text>
-                          )}
-                        </span>
-                      ) : cell.kind === "links" ? (
-                        <span class="inline-flex flex-wrap items-center gap-x-2">
-                          {cell.items.map((item) => (
-                            <Link key={item.id} href={item.href} variant="body-sm" tone="default">
-                              {item.label}
-                            </Link>
-                          ))}
-                          {cell.text && (
-                            <Text as="span" variant="body-sm" tone="muted">
-                              {cell.text}
-                            </Text>
-                          )}
-                        </span>
-                      ) : cell.kind === "action" ? (
-                        <Link href={cell.href} label={cell.text} tone="quiet" classes="inline-flex">
-                          <Icon name="chevron-right" size="sm" />
-                        </Link>
-                      ) : cell.kind === "status" ? (
-                        <span>
-                          {cell.tone === "success" ? (
-                            <Status tone="success">{cell.text}</Status>
-                          ) : cell.tone === "error" ? (
-                            <Status tone="error">{cell.text}</Status>
-                          ) : cell.tone === "warning" ? (
-                            <Status tone="warning">{cell.text}</Status>
-                          ) : cell.tone === "accent" ? (
-                            <Status tone="accent">{cell.text}</Status>
-                          ) : cell.tone === "review" ? (
-                            <Status tone="review">{cell.text}</Status>
-                          ) : (
-                            <Status tone="neutral">{cell.text}</Status>
-                          )}
-                        </span>
-                      ) : cell.href ? (
-                        <Link href={cell.href} variant="body-md" tone="default">
-                          {cell.text}
-                        </Link>
-                      ) : cell.kind === "mono" ? (
-                        <Text as="span" variant="mono-xs" tone="muted">
-                          {cell.text}
-                        </Text>
+                              ))}
+                              <input
+                                type="hidden"
+                                name={filter.operator_name}
+                                value={filter.operator_id}
+                              />
+                              <Input
+                                type={
+                                  filter.value_kind === "day"
+                                    ? "date"
+                                    : filter.value_kind === "number"
+                                      ? "number"
+                                      : "text"
+                                }
+                                size="sm"
+                                name={filter.name}
+                                value={filter.day}
+                                aria-label={filter.label}
+                                required
+                                classes="w-40"
+                              />
+                              <Button type="submit" size="sm">
+                                {Publr.t("Apply")}
+                              </Button>
+                            </form>
+                          </DropdownMenuContent>
+                        )}
+                        {(filter.value_kind === "number_range" || filter.value_kind === "day_range") && (
+                          <DropdownMenuContent>
+                            <form
+                              onSubmit={onSubmit}
+                              method="get"
+                              action={shown_address.value}
+                              class="flex items-center gap-2 p-1"
+                            >
+                              {filter.carried.map((field) => (
+                                <input
+                                  key={field.id}
+                                  type="hidden"
+                                  name={field.name}
+                                  value={field.value}
+                                />
+                              ))}
+                              <input
+                                type="hidden"
+                                name={filter.operator_name}
+                                value={filter.operator_id}
+                              />
+                              <Input
+                                type={filter.value_kind === "day_range" ? "date" : "number"}
+                                size="sm"
+                                name={filter.low_name}
+                                value={filter.low}
+                                aria-label={Publr.t("From")}
+                                required
+                                classes="w-36"
+                              />
+                              <Text as="span" variant="body-sm" tone="muted">
+                                {Publr.t("and")}
+                              </Text>
+                              <Input
+                                type={filter.value_kind === "day_range" ? "date" : "number"}
+                                size="sm"
+                                name={filter.high_name}
+                                value={filter.high}
+                                aria-label={Publr.t("To")}
+                                required
+                                classes="w-36"
+                              />
+                              <Button type="submit" size="sm">
+                                {Publr.t("Apply")}
+                              </Button>
+                            </form>
+                          </DropdownMenuContent>
+                        )}
+                        {filter.value_kind === "span" && (
+                          <DropdownMenuContent>
+                            <form
+                              onSubmit={onSubmit}
+                              method="get"
+                              action={shown_address.value}
+                              class="flex items-center gap-2 p-1"
+                            >
+                              {filter.carried.map((field) => (
+                                <input
+                                  key={field.id}
+                                  type="hidden"
+                                  name={field.name}
+                                  value={field.value}
+                                />
+                              ))}
+                              <input
+                                type="hidden"
+                                name={filter.operator_name}
+                                value={filter.operator_id}
+                              />
+                              <Input
+                                type="number"
+                                size="sm"
+                                name={filter.count_name}
+                                value={filter.count}
+                                aria-label={Publr.t("How many")}
+                                required
+                                classes="w-20"
+                              />
+                              <NativeSelect size="sm" name={filter.unit_name} label={Publr.t("Unit")} classes="w-28">
+                                <option value="d" selected={filter.unit === "d"}>
+                                  {Publr.t("days")}
+                                </option>
+                                <option value="w" selected={filter.unit === "w"}>
+                                  {Publr.t("weeks")}
+                                </option>
+                                <option value="m" selected={filter.unit === "m"}>
+                                  {Publr.t("months")}
+                                </option>
+                                <option value="y" selected={filter.unit === "y"}>
+                                  {Publr.t("years")}
+                                </option>
+                              </NativeSelect>
+                              <Button type="submit" size="sm">
+                                {Publr.t("Apply")}
+                              </Button>
+                            </form>
+                          </DropdownMenuContent>
+                        )}
+                        {filter.value_kind === "choice" && (
+                          <DropdownMenuContent>
+                            {filter.searchable && <DropdownMenuSearch placeholder={Publr.t("Search options")} />}
+                            {filter.options.map((option) => (
+                              <DropdownMenuCheckboxItem
+                                key={option.label}
+                                onClick={onNavigate}
+                                href={option.href}
+                                checked={option.selected}
+                              >
+                                {option.label}
+                              </DropdownMenuCheckboxItem>
+                            ))}
+                            {filter.reset_href && <DropdownMenuSeparator />}
+                            {filter.reset_href && (
+                              <DropdownMenuItem onClick={onNavigate} href={filter.reset_href}>
+                                {Publr.t("Reset to Any")}
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        )}
+                      </DropdownMenu>
+                    )}
+                    {filter.remove_href && (
+                      <FilterPillRemove
+                        onClick={onNavigate}
+                        href={filter.remove_href}
+                        label={Publr.t("Remove filter")}
+                      />
+                    )}
+                  </FilterPillBody>
+                </FilterPill>
+              ))}
+              <form method="get" action={shown_address.value} class="flex min-w-40 flex-1 items-stretch">
+                {shown_hidden.value.map((field) => (
+                  <input key={field.id} type="hidden" name={field.name} value={field.value} />
+                ))}
+                <Input
+                  ref={search_ref}
+                  onInput={onSearch}
+                  onCompositionEnd={onSearch}
+                  inset
+                  size="sm"
+                  type="search"
+                  aria-label={Publr.t("Search table")}
+                  name={search_name}
+                  value={shown_search.value}
+                  placeholder={Publr.t("Type to search")}
+                  classes="px-0"
+                />
+              </form>
+              <DropdownMenu classes="flex items-center">
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" hierarchy="tertiary" size="sm">
+                    <Icon name="filter-lines" size="sm" />
+                    <span>{Publr.t("Filter")}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="right">
+                  {shown_add_filters.value.map((item) => (
+                    <span key={item.label} class="contents">
+                      {item.added ? (
+                        <DropdownMenuItem disabled>{item.label}</DropdownMenuItem>
                       ) : (
-                        <Text as="span" variant="body-md" tone="muted">
-                          {cell.text}
-                        </Text>
+                        <DropdownMenuItem onClick={onNavigate} href={item.href}>
+                          {item.label}
+                        </DropdownMenuItem>
                       )}
-                      {cell.extra && (
-                        <span class="ml-3">
-                          {cell.extra_tone === "success" ? (
-                            <Status tone="success">{cell.extra}</Status>
-                          ) : cell.extra_tone === "error" ? (
-                            <Status tone="error">{cell.extra}</Status>
-                          ) : cell.extra_tone === "warning" ? (
-                            <Status tone="warning">{cell.extra}</Status>
-                          ) : cell.extra_tone === "accent" ? (
-                            <Status tone="accent">{cell.extra}</Status>
-                          ) : cell.extra_tone === "review" ? (
-                            <Status tone="review">{cell.extra}</Status>
-                          ) : (
-                            <Status tone="neutral">{cell.extra}</Status>
-                          )}
-                        </span>
+                    </span>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {shown_properties.value.length > 0 && <DataTableOptions />}
+            </FilterBar>
+          </div>
+        )}
+        {error.value && (
+          <div role="alert" class="flex items-center gap-3 px-5 py-3">
+            <Text variant="body-md">{error.value}</Text>
+            <Button hierarchy="secondary" size="sm" onClick={retry}>
+              {Publr.t("Retry")}
+            </Button>
+          </div>
+        )}
+        {selectable && bulk}
+        {selectable && allSelected.value && shown_total.value > shown_rows.value.length && (
+          <div
+            data-part="select-matching"
+            class="flex flex-wrap items-center justify-center gap-x-2 border-b border-border bg-muted/40 px-5 py-1.5"
+          >
+            {allMatching.value ? (
+              <span class="contents">
+                <Text as="span" variant="body-sm">
+                  {Publr.tn(
+                    "All {count} matching are selected.",
+                    "All {count} matching are selected.",
+                    shown_total.value,
+                  )}
+                </Text>
+                <Button type="button" hierarchy="link" size="sm" onClick={clearSelection}>
+                  {Publr.t("Clear selection")}
+                </Button>
+              </span>
+            ) : (
+              <span class="contents">
+                <Text as="span" variant="body-sm">
+                  {Publr.tn(
+                    "All {count} on this page are selected.",
+                    "All {count} on this page are selected.",
+                    shown_rows.value.length,
+                  )}
+                </Text>
+                <Button type="button" hierarchy="link" size="sm" onClick={selectMatching}>
+                  {Publr.tn("Select all {count} matching", "Select all {count} matching", shown_total.value)}
+                </Button>
+              </span>
+            )}
+          </div>
+        )}
+        {address && (
+          <div class="flex flex-1 flex-col">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {selectable && (
+                    <TableHead classes="w-0 pr-1">
+                      <DataTableSelectAll classes="block" />
+                    </TableHead>
+                  )}
+                  {shown_columns.value.map((column) => (
+                    <TableHead
+                      key={column.id}
+                      data-align={column.align}
+                      classes="first-of-type:pl-5 data-[align=end]:text-right"
+                    >
+                      {column.menu.length > 0 ? (
+                        <DropdownMenu classes="inline-flex">
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              data-sort-active={column.active ? "true" : "false"}
+                              class="inline-flex cursor-pointer items-center gap-1 rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[sort-active=true]:text-foreground"
+                            >
+                              <Text as="span" variant="body-sm" tone="default">
+                                {column.label}
+                              </Text>
+                              {column.sort === "asc" && <Icon name="arrow-up" size="xs" />}
+                              {column.sort === "desc" && <Icon name="arrow-down" size="xs" />}
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent>
+                            {column.menu.map((item) => (
+                              <DropdownMenuItem key={item.id} onClick={onNavigate} href={item.href}>
+                                {item.icon === "arrow-up" ? (
+                                  <Icon name="arrow-up" size="sm" />
+                                ) : item.icon === "arrow-down" ? (
+                                  <Icon name="arrow-down" size="sm" />
+                                ) : item.icon === "arrow-left" ? (
+                                  <Icon name="arrow-left" size="sm" />
+                                ) : item.icon === "arrow-right" ? (
+                                  <Icon name="arrow-right" size="sm" />
+                                ) : item.icon === "eye-off" ? (
+                                  <Icon name="eye-off" size="sm" />
+                                ) : (
+                                  <Icon name="filter-lines" size="sm" />
+                                )}
+                                {item.label}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : column.href ? (
+                        <Link
+                          onClick={onNavigate}
+                          href={column.href}
+                          variant="body-sm"
+                          tone="quiet"
+                          data-sort-active={column.active ? "true" : "false"}
+                          classes="data-[sort-active=true]:text-foreground"
+                        >
+                          {column.label}
+                        </Link>
+                      ) : (
+                        column.label
                       )}
-                    </TableCell>
+                    </TableHead>
                   ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          {state.empty && (
-            <Empty>
-              <EmptyTitle>{Publr.t("Nothing here")}</EmptyTitle>
-              <EmptyDescription>{state.empty_text}</EmptyDescription>
-            </Empty>
-          )}
-          {state.range_text !== "" && (
-            <PaginationBar
-              range={state.range_text}
-              page={state.page}
-              pages={state.page_count}
-              page_options={state.page_options}
-              page_href={state.page_href}
-              sizes={state.page_sizes}
-              onChoose={onPageChoose}
-              onLink={onNavigate}
-            />
-          )}
-        </div>
-      )}
-    </div>
+              </TableHeader>
+              <TableBody>
+                {shown_rows.value.map((row) => (
+                  <TableRow key={row.id} data-row-id={row.id}>
+                    {selectable && (
+                      <TableCell classes="w-0 pr-1">
+                        <DataTableRowSelect classes="block" />
+                      </TableCell>
+                    )}
+                    {row.cells.map((cell) => (
+                      <TableCell
+                        key={cell.id}
+                        data-cell-kind={cell.kind}
+                        classes="first-of-type:pl-5 data-[cell-kind=numeric]:whitespace-nowrap data-[cell-kind=numeric]:tabular-nums data-[cell-kind=amount]:whitespace-nowrap data-[cell-kind=amount]:text-right data-[cell-kind=amount]:tabular-nums data-[cell-kind=action]:text-right"
+                      >
+                        {cell.kind === "thumbs" ? (
+                          <span class="inline-flex items-center gap-1">
+                            {cell.items.map((item) => (
+                              <span key={item.id} class="contents">
+                                {item.thumb ? (
+                                  <img
+                                    src={item.thumb}
+                                    alt={item.label}
+                                    title={item.label}
+                                    loading="lazy"
+                                    class="size-8 rounded object-cover"
+                                  />
+                                ) : (
+                                  <Text as="span" variant="body-sm" tone="muted">
+                                    {item.label}
+                                  </Text>
+                                )}
+                              </span>
+                            ))}
+                            {cell.text && (
+                              <Text as="span" variant="body-sm" tone="muted">
+                                {cell.text}
+                              </Text>
+                            )}
+                          </span>
+                        ) : cell.kind === "links" ? (
+                          <span class="inline-flex flex-wrap items-center gap-x-2">
+                            {cell.items.map((item) => (
+                              <Link key={item.id} href={item.href} variant="body-sm" tone="default">
+                                {item.label}
+                              </Link>
+                            ))}
+                            {cell.text && (
+                              <Text as="span" variant="body-sm" tone="muted">
+                                {cell.text}
+                              </Text>
+                            )}
+                          </span>
+                        ) : cell.kind === "action" ? (
+                          <Link href={cell.href} label={cell.text} tone="quiet" classes="inline-flex">
+                            <Icon name="chevron-right" size="sm" />
+                          </Link>
+                        ) : cell.kind === "status" ? (
+                          <span>
+                            {cell.tone === "success" ? (
+                              <Status tone="success">{cell.text}</Status>
+                            ) : cell.tone === "error" ? (
+                              <Status tone="error">{cell.text}</Status>
+                            ) : cell.tone === "warning" ? (
+                              <Status tone="warning">{cell.text}</Status>
+                            ) : cell.tone === "accent" ? (
+                              <Status tone="accent">{cell.text}</Status>
+                            ) : cell.tone === "review" ? (
+                              <Status tone="review">{cell.text}</Status>
+                            ) : (
+                              <Status tone="neutral">{cell.text}</Status>
+                            )}
+                          </span>
+                        ) : cell.href ? (
+                          <Link href={cell.href} variant="body-md" tone="default">
+                            {cell.text}
+                          </Link>
+                        ) : cell.kind === "mono" ? (
+                          <Text as="span" variant="mono-xs" tone="muted">
+                            {cell.text}
+                          </Text>
+                        ) : (
+                          <Text as="span" variant="body-md" tone="muted">
+                            {cell.text}
+                          </Text>
+                        )}
+                        {cell.extra && (
+                          <span class="ml-3">
+                            {cell.extra_tone === "success" ? (
+                              <Status tone="success">{cell.extra}</Status>
+                            ) : cell.extra_tone === "error" ? (
+                              <Status tone="error">{cell.extra}</Status>
+                            ) : cell.extra_tone === "warning" ? (
+                              <Status tone="warning">{cell.extra}</Status>
+                            ) : cell.extra_tone === "accent" ? (
+                              <Status tone="accent">{cell.extra}</Status>
+                            ) : cell.extra_tone === "review" ? (
+                              <Status tone="review">{cell.extra}</Status>
+                            ) : (
+                              <Status tone="neutral">{cell.extra}</Status>
+                            )}
+                          </span>
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {empty.value && (
+              <Empty>
+                <EmptyTitle>{Publr.t("Nothing here")}</EmptyTitle>
+                <EmptyDescription>{shown_empty_text.value}</EmptyDescription>
+              </Empty>
+            )}
+            {shown_range_text.value !== "" && (
+              <PaginationBar
+                range={shown_range_text.value}
+                page={shown_page.value}
+                pages={shown_page_count.value}
+                page_options={shown_page_options.value}
+                page_href={shown_page_href.value}
+                sizes={shown_page_sizes.value}
+                onChoose={onPageChoose}
+                onLink={onNavigate}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </DataTableContext>
   );
 }

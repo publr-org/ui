@@ -2,16 +2,7 @@
 // which way, how many show on a page, and each property's column, filter and sort. Every
 // choice is an address the server wrote; picking one loads the table there, like a pill.
 import { Publr } from "publr-jsx";
-import {
-  state,
-  onChoose,
-  onNavigate,
-  onSortField,
-  onPropertyDragStart,
-  onPropertyDragOver,
-  onPropertyDrop,
-  onPropertyDragEnd,
-} from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 import { Button } from "../Button/Button.ptsx";
 import { DropdownMenu } from "../Dropdown/Dropdown.ptsx";
 import { DropdownMenuContent } from "../Dropdown/DropdownMenuContent.ptsx";
@@ -26,6 +17,7 @@ export type DataTableOptionsProps = {
 };
 
 export function DataTableOptions({ id }: DataTableOptionsProps) {
+  const { shown_direction_options, shown_properties, shown_sort_options, onChoose, onNavigate, onSortField, onPropertyDragStart, onPropertyDragOver, onPropertyDrop, onPropertyDragEnd } = DataTableContext.use();
   return (
     <DropdownMenu classes="flex items-center">
       <DropdownMenuTrigger asChild>
@@ -48,7 +40,7 @@ export function DataTableOptions({ id }: DataTableOptionsProps) {
                 {Publr.t("Sort by")}
               </Text>
               <NativeSelect size="md" label={Publr.t("Sort by")} onChange={onSortField}>
-                {state.sort_options.map((choice) => (
+                {shown_sort_options.value.map((choice) => (
                   <option key={choice.id} value={choice.href} selected={choice.selected}>
                     {choice.label}
                   </option>
@@ -62,7 +54,7 @@ export function DataTableOptions({ id }: DataTableOptionsProps) {
               <SegmentedControl
                 label={Publr.t("Order")}
                 tone="contrast"
-                options={state.direction_options}
+                options={shown_direction_options.value}
                 onSelect={onChoose}
               />
             </div>
@@ -72,7 +64,7 @@ export function DataTableOptions({ id }: DataTableOptionsProps) {
               {Publr.t("Properties")}
             </Text>
             <ul class="flex max-h-72 flex-col overflow-y-auto rounded-md border border-border">
-              {state.properties.map((property) => (
+              {shown_properties.value.map((property) => (
                 <li
                   key={property.id}
                   data-property={property.id}

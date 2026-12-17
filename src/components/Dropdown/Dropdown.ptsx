@@ -1,359 +1,9 @@
-// Compound action-menu root. Its state is a context (`Publr.context`):
-// one for each root drawn; the sibling parts import `state`, the refs, and the
-// actions, and reach the nearest root's.
+// Compound action-menu root. Each root keeps its own values, refs and
+// handlers in its body and provides them with <DropdownMenuContext>; the sibling parts take
+// them with `DropdownMenuContext.use()`, the nearest root's.
 import { Publr } from "publr-jsx";
 
-export const state = Publr.context({
-  open: false,
-  query: "",
-  focusIndex: 0,
-  focusRevision: 0,
-  restoreFocusRevision: 0,
-  activationIndex: -1,
-  activationRevision: 0,
-  /** A context menu's place: where the pointer was (viewport px). */
-  x: 0,
-  y: 0,
-});
-
-export const trigger = Publr.ref();
-export const content = Publr.ref();
-/** A context menu's anchor: a point at the pointer (DropdownMenuContextArea). */
-export const point = Publr.ref();
-
-let focusedRevision = 0;
-let restoredRevision = 0;
-let activatedRevision = 0;
-
-const isDisabled = (element: HTMLElement) =>
-  ("disabled" in element && Boolean((element as HTMLButtonElement).disabled)) ||
-  element.getAttribute("aria-disabled") === "true";
-
-const items = () =>
-  content.current
-    ? [
-        ...(content.current as HTMLElement).querySelectorAll<HTMLElement>(
-          '[role="menuitem"], [role="menuitemcheckbox"]',
-        ),
-      ].filter((item) => !isDisabled(item) && !item.hidden)
-    : [];
-
-/** The DropdownMenuSearch box, when the menu has one. */
-const searchBox = () =>
-  (content.current as HTMLElement | null)?.querySelector<HTMLInputElement>(
-    '[data-part="search"] input',
-  ) ?? null;
-
-const isSearchBox = (target: EventTarget | null) =>
-  target instanceof HTMLElement && target.closest('[data-part="search"]') !== null;
-
-// Index -1 is the search box: the menu opens there when it has one.
-const focusItem = (index: number) => {
-  if (index === -2) {
-    items().forEach((item) => (item.tabIndex = -1));
-    (content.current as HTMLElement | null)?.focus();
-    return;
-  }
-  const box = searchBox();
-  if (index < 0 && box) {
-    items().forEach((item) => (item.tabIndex = -1));
-    box.focus();
-    return;
-  }
-  const enabled = items();
-  if (!enabled.length) return;
-  const active = (index + enabled.length) % enabled.length;
-  enabled.forEach((item, itemIndex) => (item.tabIndex = itemIndex === active ? 0 : -1));
-  enabled[active]?.focus();
-};
-
-const openAt = (index: "first" | "last") => {
-  state.open = true;
-  state.query = "";
-  const box = searchBox();
-  if (box) box.value = "";
-  state.focusIndex = index === "first" ? (box ? -1 : 0) : items().length - 1;
-  state.focusRevision++;
-};
-
-/** A right-click in a DropdownMenuContextArea: the menu opens at the pointer (the
- * browser's own menu stays closed). The area's own handlers inside it run first, so
- * they can change what the menu lists. */
-export const contextOpen = (event: Event) => {
-  if (!(event instanceof MouseEvent) || event.defaultPrevented) return;
-  event.preventDefault();
-  state.x = event.clientX;
-  state.y = event.clientY;
-  if (state.open) close();
-  openAt("first");
-  // The menu takes the keys without showing a focused item, as a pointer menu does.
-  state.focusIndex = -2;
-};
-
-export const search = (event: Event) => {
-  state.query = (event.target as HTMLInputElement).value;
-};
-
-/** The submenus open from this menu's rows (their contents). */
-const openSubs = () => {
-  const panel = content.current as HTMLElement | null;
-  if (!panel) return [];
-  return [...panel.querySelectorAll<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]')]
-    .filter((row) => row.closest('[role="menu"]') === panel)
-    .map((row) => panel.ownerDocument.getElementById(row.getAttribute("aria-controls") ?? ""))
-    .filter((sub): sub is HTMLElement => sub !== null);
-};
-
-const close = (restoreFocus = false) => {
-  // A submenu goes with the menu it opened from.
-  for (const sub of openSubs()) sub.dispatchEvent(new CustomEvent("dismiss", { detail: { reason: "pointer" } }));
-  state.open = false;
-  if (restoreFocus) state.restoreFocusRevision++;
-};
-
-export const toggle = (event: Event) => {
-  if (event.defaultPrevented || (trigger.current && isDisabled(trigger.current as HTMLElement)))
-    return;
-  if (state.open) close();
-  else openAt("first");
-};
-
-/** This menu's opener, for a key that opens it from anywhere (DropdownMenuTrigger
- * `openOn`): called where the trigger renders, it is bound to that trigger's menu. */
-export const opener = () => () => openAt("first");
-
-export const triggerKeydown = (event: Event) => {
-  if (!(event instanceof KeyboardEvent)) return;
-  if (trigger.current && isDisabled(trigger.current as HTMLElement)) return;
-  if (event.key === "ArrowDown") {
-    event.preventDefault();
-    openAt("first");
-  } else if (event.key === "ArrowUp") {
-    event.preventDefault();
-    openAt("last");
-  } else if (event.key === "Escape") {
-    event.preventDefault();
-    close(true);
-  }
-};
-
-export const contentKeydown = (event: Event) => {
-  if (!(event instanceof KeyboardEvent)) return;
-  // ArrowLeft in a submenu goes back to its row in the parent menu.
-  if (event.key === "ArrowLeft" && isSub(event)) {
-    event.preventDefault();
-    event.stopPropagation();
-    close(true);
-    return;
-  }
-  const enabled = items();
-  const current = enabled.indexOf(
-    (content.current as HTMLElement | null)?.ownerDocument.activeElement as HTMLElement,
-  );
-  const typing = isSearchBox(event.target);
-  if (event.key === "Escape") {
-    event.preventDefault();
-    close(true);
-  } else if (event.key === "Tab") {
-    close();
-  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    if (typing) state.focusIndex = event.key === "ArrowDown" ? 0 : enabled.length - 1;
-    else if (event.key === "ArrowUp" && current === 0 && searchBox()) state.focusIndex = -1;
-    else state.focusIndex = current + (event.key === "ArrowDown" ? 1 : -1);
-    state.focusRevision++;
-  } else if (typing && event.key === "Enter") {
-    // Enter in the search box chooses the first item it left.
-    event.preventDefault();
-    if (!enabled.length) return;
-    state.activationIndex = 0;
-    state.activationRevision++;
-  } else if (typing) {
-    return;
-  } else if (event.key === "Home" || event.key === "End") {
-    event.preventDefault();
-    state.focusIndex = event.key === "Home" ? 0 : enabled.length - 1;
-    state.focusRevision++;
-  } else if ((event.key === "Enter" || event.key === " ") && current >= 0) {
-    event.preventDefault();
-    state.activationIndex = current;
-    state.activationRevision++;
-  } else if (
-    event.key !== " " &&
-    event.key.length === 1 &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey
-  ) {
-    const query = event.key.toLowerCase();
-    const match = enabled.findIndex((item) =>
-      (item.textContent ?? "").trim().toLowerCase().startsWith(query),
-    );
-    if (match >= 0) {
-      state.focusIndex = match;
-      state.focusRevision++;
-    }
-  }
-};
-
-/** The menu a submenu opens from (its trigger's menu), or null for a menu of its own. */
-const parentMenu = () => {
-  const panel = content.current as HTMLElement | null;
-  if (!panel?.hasAttribute("data-submenu")) return null;
-  return (trigger.current as HTMLElement | null)?.closest<HTMLElement>('[role="menu"]') ?? null;
-};
-
-/** Closes this menu and every menu it opened from: an item chosen in a submenu closes
- * the whole menu, as a click on one does. */
-const closeChain = () => {
-  close();
-  parentMenu()?.dispatchEvent(new CustomEvent("dismiss", { detail: { reason: "chosen" } }));
-};
-
-export const activate = (event: Event) => {
-  // Only plain menuitems dismiss the menu on activation — checkbox items
-  // (role="menuitemcheckbox") toggle in place and stay open.
-  const item = (event.target as Element | null)?.closest<HTMLElement>('[role="menuitem"]');
-  if (
-    item &&
-    // A submenu's trigger opens its submenu; the menu stays. One opening a dialog is chosen.
-    item.getAttribute("aria-haspopup") !== "menu" &&
-    // In this menu when clicked: the path the event took holds the menu even when the
-    // item's own handler changed the list and took the item out.
-    (event.composedPath().includes(content.current as HTMLElement) || (content.current as HTMLElement | null)?.contains(item)) &&
-    !isDisabled(item) &&
-    !event.defaultPrevented
-  ) {
-    closeChain();
-  }
-};
-
-/** The pointer over a row of this menu: that row is the one highlighted. It takes the
- * focus (a row the keys reached before loses it), and a submenu open from another row
- * of this menu closes at once, so one row shows highlighted and it follows the pointer
- * with no delay. A search box being typed in keeps the focus. */
-export const rowHover = (event: Event) => {
-  const panel = content.current as HTMLElement | null;
-  if (!panel || !(event instanceof MouseEvent)) return;
-  const rows = '[role="menuitem"], [role="menuitemcheckbox"]';
-  // A greyed row takes no pointer events: it is found by where it is.
-  const row =
-    (event.target as Element | null)?.closest<HTMLElement>(rows) ??
-    [...panel.querySelectorAll<HTMLElement>(rows)].find((r) => {
-      const b = r.getBoundingClientRect();
-      return event.clientX >= b.left && event.clientX < b.right && event.clientY >= b.top && event.clientY < b.bottom;
-    });
-  if (!row || row.closest('[role="menu"]') !== panel) return;
-  const own = row.getAttribute("aria-controls");
-  for (const sub of openSubs())
-    if (sub.id !== own) sub.dispatchEvent(new CustomEvent("dismiss", { detail: { reason: "pointer" } }));
-  const active = panel.ownerDocument.activeElement;
-  if (active === row || isSearchBox(active)) return;
-  if (!isDisabled(row)) row.focus({ preventScroll: true });
-  // On a greyed row nothing is highlighted: the row the keys reached lets go.
-  else if (active instanceof HTMLElement && active.closest('[role="menu"]') === panel) panel.focus({ preventScroll: true });
-};
-
-let subTimer = 0;
-
-/** A submenu opens while the pointer is on its trigger (DropdownMenuSubTrigger)… */
-export const subOpen = () => {
-  window.clearTimeout(subTimer);
-  state.open = true;
-};
-
-/** A submenu's own content (`align="sub"`) or its trigger. */
-const isSub = (event: Event) => {
-  const el = event.currentTarget as HTMLElement | null;
-  return !!el && (el.hasAttribute("data-submenu") || el.getAttribute("aria-haspopup") === "menu");
-};
-
-/** …and closes a moment after it leaves both the trigger and the submenu. */
-export const subLeave = (event: Event) => {
-  if (!state.open || !isSub(event)) return;
-  window.clearTimeout(subTimer);
-  subTimer = window.setTimeout(() => close(), 180);
-};
-
-export const subEnter = (event: Event) => {
-  if (isSub(event)) window.clearTimeout(subTimer);
-};
-
-/** ArrowRight (or Enter) on a submenu's trigger opens it at its first item. */
-export const subTriggerKeydown = (event: Event) => {
-  if (!(event instanceof KeyboardEvent)) return;
-  if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    event.stopPropagation();
-    openAt("first");
-  }
-};
-
-export const dismiss = (event: Event) => {
-  const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
-  if (reason === "chosen") closeChain();
-  else close(reason === "escape");
-};
-
-Publr.effect(() => {
-  if (!state.open) items().forEach((item) => (item.tabIndex = -1));
-});
-
-// The search box hides the items whose text does not contain the query.
-Publr.effect(() => {
-  const query = state.query.trim().toLowerCase();
-  const panel = content.current as HTMLElement | null;
-  if (!panel) return;
-  for (const item of panel.querySelectorAll<HTMLElement>(
-    '[role="menuitem"], [role="menuitemcheckbox"]',
-  )) {
-    item.hidden = query !== "" && !(item.textContent ?? "").toLowerCase().includes(query);
-  }
-});
-
-Publr.effect(() => {
-  const control = trigger.current as HTMLElement | null;
-  const panel = content.current as HTMLElement | null;
-  if (!control || !panel) return;
-  if (!panel.id) {
-    let sequence = 0;
-    let candidate = "";
-    do {
-      candidate = `publr-menu-${++sequence}`;
-    } while (panel.ownerDocument.getElementById(candidate));
-    panel.id = candidate;
-  }
-  control.setAttribute("aria-controls", panel.id);
-});
-
-// The point a context menu opens at follows the pointer.
-Publr.effect(() => {
-  const anchor = point.current as HTMLElement | null;
-  if (!anchor) return;
-  anchor.style.left = `${state.x}px`;
-  anchor.style.top = `${state.y}px`;
-});
-
-Publr.effect(() => {
-  const revision = state.focusRevision;
-  if (!revision || revision === focusedRevision) return;
-  focusedRevision = revision;
-  focusItem(state.focusIndex);
-});
-
-Publr.effect(() => {
-  const revision = state.restoreFocusRevision;
-  if (!revision || revision === restoredRevision) return;
-  restoredRevision = revision;
-  (trigger.current as HTMLElement | null)?.focus();
-});
-
-Publr.effect(() => {
-  const revision = state.activationRevision;
-  if (!revision || revision === activatedRevision) return;
-  activatedRevision = revision;
-  items()[state.activationIndex]?.click();
-});
+export const DropdownMenuContext = Publr.context();
 
 export type DropdownMenuProps = {
   id?: string;
@@ -364,9 +14,360 @@ export type DropdownMenuProps = {
 };
 
 export function DropdownMenu({ id, classes = "", sub = false, children }: DropdownMenuProps) {
+  const open = Publr.state(false);
+  const query = Publr.state("");
+  const focusIndex = Publr.state(0);
+  const focusRevision = Publr.state(0);
+  const restoreFocusRevision = Publr.state(0);
+  const activationIndex = Publr.state(-1);
+  const activationRevision = Publr.state(0);
+  const x = Publr.state(0);
+  const y = Publr.state(0);
+
+  const trigger = Publr.ref();
+  const content = Publr.ref();
+  /** A context menu's anchor: a point at the pointer (DropdownMenuContextArea). */
+  const point = Publr.ref();
+
+  let focusedRevision = 0;
+  let restoredRevision = 0;
+  let activatedRevision = 0;
+
+  const isDisabled = (element: HTMLElement) =>
+    ("disabled" in element && Boolean((element as HTMLButtonElement).disabled)) ||
+    element.getAttribute("aria-disabled") === "true";
+
+  const items = () =>
+    content.current
+      ? [
+          ...(content.current as HTMLElement).querySelectorAll<HTMLElement>(
+            '[role="menuitem"], [role="menuitemcheckbox"]',
+          ),
+        ].filter((item) => !isDisabled(item) && !item.hidden)
+      : [];
+
+  /** The DropdownMenuSearch box, when the menu has one. */
+  const searchBox = () =>
+    (content.current as HTMLElement | null)?.querySelector<HTMLInputElement>(
+      '[data-part="search"] input',
+    ) ?? null;
+
+  const isSearchBox = (target: EventTarget | null) =>
+    target instanceof HTMLElement && target.closest('[data-part="search"]') !== null;
+
+  // Index -1 is the search box: the menu opens there when it has one.
+  const focusItem = (index: number) => {
+    if (index === -2) {
+      items().forEach((item) => (item.tabIndex = -1));
+      (content.current as HTMLElement | null)?.focus();
+      return;
+    }
+    const box = searchBox();
+    if (index < 0 && box) {
+      items().forEach((item) => (item.tabIndex = -1));
+      box.focus();
+      return;
+    }
+    const enabled = items();
+    if (!enabled.length) return;
+    const active = (index + enabled.length) % enabled.length;
+    enabled.forEach((item, itemIndex) => (item.tabIndex = itemIndex === active ? 0 : -1));
+    enabled[active]?.focus();
+  };
+
+  const openAt = (index: "first" | "last") => {
+    open.value = true;
+    query.value = "";
+    const box = searchBox();
+    if (box) box.value = "";
+    focusIndex.value = index === "first" ? (box ? -1 : 0) : items().length - 1;
+    focusRevision.value++;
+  };
+
+  /** A right-click in a DropdownMenuContextArea: the menu opens at the pointer (the
+   * browser's own menu stays closed). The area's own handlers inside it run first, so
+   * they can change what the menu lists. */
+  const contextOpen = (event: Event) => {
+    if (!(event instanceof MouseEvent) || event.defaultPrevented) return;
+    event.preventDefault();
+    x.value = event.clientX;
+    y.value = event.clientY;
+    if (open.value) close();
+    openAt("first");
+    // The menu takes the keys without showing a focused item, as a pointer menu does.
+    focusIndex.value = -2;
+  };
+
+  const search = (event: Event) => {
+    query.value = (event.target as HTMLInputElement).value;
+  };
+
+  /** The submenus open from this menu's rows (their contents). */
+  const openSubs = () => {
+    const panel = content.current as HTMLElement | null;
+    if (!panel) return [];
+    return [...panel.querySelectorAll<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]')]
+      .filter((row) => row.closest('[role="menu"]') === panel)
+      .map((row) => panel.ownerDocument.getElementById(row.getAttribute("aria-controls") ?? ""))
+      .filter((sub): sub is HTMLElement => sub !== null);
+  };
+
+  const close = (restoreFocus = false) => {
+    // A submenu goes with the menu it opened from.
+    for (const sub of openSubs()) sub.dispatchEvent(new CustomEvent("dismiss", { detail: { reason: "pointer" } }));
+    open.value = false;
+    if (restoreFocus) restoreFocusRevision.value++;
+  };
+
+  const toggle = (event: Event) => {
+    if (event.defaultPrevented || (trigger.current && isDisabled(trigger.current as HTMLElement)))
+      return;
+    if (open.value) close();
+    else openAt("first");
+  };
+
+  /** This menu's opener, for a key that opens it from anywhere (DropdownMenuTrigger
+   * `openOn`): called where the trigger renders, it is bound to that trigger's menu. */
+  const opener = () => () => openAt("first");
+
+  const triggerKeydown = (event: Event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    if (trigger.current && isDisabled(trigger.current as HTMLElement)) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      openAt("first");
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      openAt("last");
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+    }
+  };
+
+  const contentKeydown = (event: Event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    // ArrowLeft in a submenu goes back to its row in the parent menu.
+    if (event.key === "ArrowLeft" && isSub(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+      return;
+    }
+    const enabled = items();
+    const current = enabled.indexOf(
+      (content.current as HTMLElement | null)?.ownerDocument.activeElement as HTMLElement,
+    );
+    const typing = isSearchBox(event.target);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+    } else if (event.key === "Tab") {
+      close();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (typing) focusIndex.value = event.key === "ArrowDown" ? 0 : enabled.length - 1;
+      else if (event.key === "ArrowUp" && current === 0 && searchBox()) focusIndex.value = -1;
+      else focusIndex.value = current + (event.key === "ArrowDown" ? 1 : -1);
+      focusRevision.value++;
+    } else if (typing && event.key === "Enter") {
+      // Enter in the search box chooses the first item it left.
+      event.preventDefault();
+      if (!enabled.length) return;
+      activationIndex.value = 0;
+      activationRevision.value++;
+    } else if (typing) {
+      return;
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      focusIndex.value = event.key === "Home" ? 0 : enabled.length - 1;
+      focusRevision.value++;
+    } else if ((event.key === "Enter" || event.key === " ") && current >= 0) {
+      event.preventDefault();
+      activationIndex.value = current;
+      activationRevision.value++;
+    } else if (
+      event.key !== " " &&
+      event.key.length === 1 &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      const typed = event.key.toLowerCase();
+      const match = enabled.findIndex((item) =>
+        (item.textContent ?? "").trim().toLowerCase().startsWith(typed),
+      );
+      if (match >= 0) {
+        focusIndex.value = match;
+        focusRevision.value++;
+      }
+    }
+  };
+
+  /** The menu a submenu opens from (its trigger's menu), or null for a menu of its own. */
+  const parentMenu = () => {
+    const panel = content.current as HTMLElement | null;
+    if (!panel?.hasAttribute("data-submenu")) return null;
+    return (trigger.current as HTMLElement | null)?.closest<HTMLElement>('[role="menu"]') ?? null;
+  };
+
+  /** Closes this menu and every menu it opened from: an item chosen in a submenu closes
+   * the whole menu, as a click on one does. */
+  const closeChain = () => {
+    close();
+    parentMenu()?.dispatchEvent(new CustomEvent("dismiss", { detail: { reason: "chosen" } }));
+  };
+
+  const activate = (event: Event) => {
+    // Only plain menuitems dismiss the menu on activation — checkbox items
+    // (role="menuitemcheckbox") toggle in place and stay open.
+    const item = (event.target as Element | null)?.closest<HTMLElement>('[role="menuitem"]');
+    if (
+      item &&
+      // A submenu's trigger opens its submenu; the menu stays. One opening a dialog is chosen.
+      item.getAttribute("aria-haspopup") !== "menu" &&
+      // In this menu when clicked: the path the event took holds the menu even when the
+      // item's own handler changed the list and took the item out.
+      (event.composedPath().includes(content.current as HTMLElement) || (content.current as HTMLElement | null)?.contains(item)) &&
+      !isDisabled(item) &&
+      !event.defaultPrevented
+    ) {
+      closeChain();
+    }
+  };
+
+  /** The pointer over a row of this menu: that row is the one highlighted. It takes the
+   * focus (a row the keys reached before loses it), and a submenu open from another row
+   * of this menu closes at once, so one row shows highlighted and it follows the pointer
+   * with no delay. A search box being typed in keeps the focus. */
+  const rowHover = (event: Event) => {
+    const panel = content.current as HTMLElement | null;
+    if (!panel || !(event instanceof MouseEvent)) return;
+    const rows = '[role="menuitem"], [role="menuitemcheckbox"]';
+    // A greyed row takes no pointer events: it is found by where it is.
+    const row =
+      (event.target as Element | null)?.closest<HTMLElement>(rows) ??
+      [...panel.querySelectorAll<HTMLElement>(rows)].find((r) => {
+        const b = r.getBoundingClientRect();
+        return event.clientX >= b.left && event.clientX < b.right && event.clientY >= b.top && event.clientY < b.bottom;
+      });
+    if (!row || row.closest('[role="menu"]') !== panel) return;
+    const own = row.getAttribute("aria-controls");
+    for (const sub of openSubs())
+      if (sub.id !== own) sub.dispatchEvent(new CustomEvent("dismiss", { detail: { reason: "pointer" } }));
+    const active = panel.ownerDocument.activeElement;
+    if (active === row || isSearchBox(active)) return;
+    if (!isDisabled(row)) row.focus({ preventScroll: true });
+    // On a greyed row nothing is highlighted: the row the keys reached lets go.
+    else if (active instanceof HTMLElement && active.closest('[role="menu"]') === panel) panel.focus({ preventScroll: true });
+  };
+
+  let subTimer = 0;
+
+  /** A submenu opens while the pointer is on its trigger (DropdownMenuSubTrigger)… */
+  const subOpen = () => {
+    window.clearTimeout(subTimer);
+    open.value = true;
+  };
+
+  /** A submenu's own content (`align="sub"`) or its trigger. */
+  const isSub = (event: Event) => {
+    const el = event.currentTarget as HTMLElement | null;
+    return !!el && (el.hasAttribute("data-submenu") || el.getAttribute("aria-haspopup") === "menu");
+  };
+
+  /** …and closes a moment after it leaves both the trigger and the submenu. */
+  const subLeave = (event: Event) => {
+    if (!open.value || !isSub(event)) return;
+    window.clearTimeout(subTimer);
+    subTimer = window.setTimeout(() => close(), 180);
+  };
+
+  const subEnter = (event: Event) => {
+    if (isSub(event)) window.clearTimeout(subTimer);
+  };
+
+  /** ArrowRight (or Enter) on a submenu's trigger opens it at its first item. */
+  const subTriggerKeydown = (event: Event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      openAt("first");
+    }
+  };
+
+  const dismiss = (event: Event) => {
+    const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
+    if (reason === "chosen") closeChain();
+    else close(reason === "escape");
+  };
+
+  Publr.effect(() => {
+    if (!open.value) items().forEach((item) => (item.tabIndex = -1));
+  });
+
+  // The search box hides the items whose text does not contain the query.
+  Publr.effect(() => {
+    const text = query.value.trim().toLowerCase();
+    const panel = content.current as HTMLElement | null;
+    if (!panel) return;
+    for (const item of panel.querySelectorAll<HTMLElement>(
+      '[role="menuitem"], [role="menuitemcheckbox"]',
+    )) {
+      item.hidden = text !== "" && !(item.textContent ?? "").toLowerCase().includes(text);
+    }
+  });
+
+  Publr.effect(() => {
+    const control = trigger.current as HTMLElement | null;
+    const panel = content.current as HTMLElement | null;
+    if (!control || !panel) return;
+    if (!panel.id) {
+      let sequence = 0;
+      let candidate = "";
+      do {
+        candidate = `publr-menu-${++sequence}`;
+      } while (panel.ownerDocument.getElementById(candidate));
+      panel.id = candidate;
+    }
+    control.setAttribute("aria-controls", panel.id);
+  });
+
+  // The point a context menu opens at follows the pointer.
+  Publr.effect(() => {
+    const anchor = point.current as HTMLElement | null;
+    if (!anchor) return;
+    anchor.style.left = `${x.value}px`;
+    anchor.style.top = `${y.value}px`;
+  });
+
+  Publr.effect(() => {
+    const revision = focusRevision.value;
+    if (!revision || revision === focusedRevision) return;
+    focusedRevision = revision;
+    focusItem(focusIndex.value);
+  });
+
+  Publr.effect(() => {
+    const revision = restoreFocusRevision.value;
+    if (!revision || revision === restoredRevision) return;
+    restoredRevision = revision;
+    (trigger.current as HTMLElement | null)?.focus();
+  });
+
+  Publr.effect(() => {
+    const revision = activationRevision.value;
+    if (!revision || revision === activatedRevision) return;
+    activatedRevision = revision;
+    items()[activationIndex.value]?.click();
+  });
+
   return (
-    <div id={id} class={[sub ? "block" : "inline-block", classes]} data-part="dropdown-menu">
-      {children}
-    </div>
+    <DropdownMenuContext value={{ open, query, focusIndex, focusRevision, restoreFocusRevision, activationIndex, activationRevision, x, y, trigger, content, point, contextOpen, search, toggle, opener, triggerKeydown, contentKeydown, activate, rowHover, subOpen, subLeave, subEnter, subTriggerKeydown, dismiss }}>
+      <div id={id} class={[sub ? "block" : "inline-block", classes]} data-part="dropdown-menu">
+        {children}
+      </div>
+    </DropdownMenuContext>
   );
 }

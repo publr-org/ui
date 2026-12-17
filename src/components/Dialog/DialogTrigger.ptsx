@@ -1,5 +1,5 @@
 import { Slot } from "publr-jsx";
-import { openDialog, state, trigger } from "./Dialog.ptsx";
+import { DialogContext } from "./Dialog.ptsx";
 
 export type DialogTriggerProps = {
   id?: string;
@@ -9,6 +9,7 @@ export type DialogTriggerProps = {
 };
 
 export function DialogTrigger({ id, classes = "", asChild = false, children }: DialogTriggerProps) {
+  const { open, openDialog, trigger } = DialogContext.use();
   return (
     <>
       {asChild ? (
@@ -19,7 +20,7 @@ export function DialogTrigger({ id, classes = "", asChild = false, children }: D
           ref={trigger}
           onClick={openDialog}
           aria-haspopup="dialog"
-          aria-expanded={state.open}
+          aria-expanded={open.value}
         >
           {children}
         </Slot>
@@ -32,7 +33,7 @@ export function DialogTrigger({ id, classes = "", asChild = false, children }: D
           ref={trigger}
           onClick={openDialog}
           aria-haspopup="dialog"
-          aria-expanded={state.open}
+          aria-expanded={open.value}
         >
           {children}
         </button>

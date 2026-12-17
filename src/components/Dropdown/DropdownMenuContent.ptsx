@@ -1,4 +1,4 @@
-import { state, trigger, content, point, contentKeydown, activate, dismiss, rowHover, subEnter, subLeave } from "./Dropdown.ptsx";
+import { DropdownMenuContext } from "./Dropdown.ptsx";
 
 export type DropdownMenuContentProps = {
   id?: string;
@@ -26,6 +26,7 @@ export function DropdownMenuContent({
   size = "md",
   children,
 }: DropdownMenuContentProps) {
+  const { open, trigger, content, point, contentKeydown, activate, dismiss, rowHover, subEnter, subLeave } = DropdownMenuContext.use();
   return (
     <div
       id={id}
@@ -49,7 +50,7 @@ export function DropdownMenuContent({
       portal
       tabindex={-1}
       position={align === "sub" ? { anchor: trigger, placement: "right-start", offset: 8 } : align === "pointer" ? { anchor: point, placement: "right-start", offset: 2 } : align}
-      hidden={!state.open}
+      hidden={!open.value}
     >
       {children}
     </div>

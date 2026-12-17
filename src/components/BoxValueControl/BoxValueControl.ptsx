@@ -1,207 +1,12 @@
-// Composed value editor: a named scale or an arbitrary number+unit. Its
-// state is a context (`Publr.context`): one for each root drawn; the picker
-// parts import `state`/`toggleMode` and reach their root's.
+// Composed value editor: a named scale or an arbitrary number+unit. Each
+// root keeps its own values and provides them with <BoxValueControlContext>; the
+// picker parts take them with `BoxValueControlContext.use()`, their root's.
 import { Publr } from "publr-jsx";
 import type { CssUnit } from "../UnitControl/UnitControl.ptsx";
 
 export type BoxValue = string | readonly [number, CssUnit];
 
-export const state = Publr.context({
-  disabled: false,
-  arbitrary: false,
-  named: "",
-  namedLabel: "",
-  number: 0,
-  unit: "px",
-  pendingKind: "named",
-  pendingNamed: "",
-  pendingNumber: 0,
-  pendingUnit: "px",
-  inputRevision: 0,
-  changeRevision: 0,
-});
-
-export const root = Publr.ref();
-let initialized = false;
-let seedTries = 0;
-let deliveredInputRevision = 0;
-let deliveredChangeRevision = 0;
-
-const owner = () => root.current as HTMLFieldSetElement | null;
-const options = () => [
-  ...(owner()?.querySelectorAll<HTMLInputElement>(
-    ':scope [data-part="box-value-control-option"]',
-  ) ?? []),
-];
-const optionAt = (index: number) => options()[index];
-const detail = () =>
-  state.pendingKind === "named" ? state.pendingNamed : [state.pendingNumber, state.pendingUnit];
-
-export const toggleMode = () => {
-  if (!state.disabled) state.arbitrary = !state.arbitrary;
-};
-
-const capture = (event: Event, revision: "inputRevision" | "changeRevision") => {
-  if (state.disabled) return;
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement) || input.type !== "range") return;
-  const namedPart = input.closest<HTMLElement>('[data-part="box-value-control-named"]');
-  if (namedPart) {
-    const option = optionAt(Number(input.value));
-    if (!option) return;
-    state.named = option.value;
-    state.namedLabel = option.dataset.label ?? "";
-    state.pendingKind = "named";
-    state.pendingNamed = option.value;
-  } else {
-    state.number = input.valueAsNumber;
-    state.pendingKind = "arbitrary";
-    state.pendingNumber = input.valueAsNumber;
-    state.pendingUnit = state.unit;
-  }
-  state[revision]++;
-};
-
-export const rangeInput = (event: Event) => {
-  capture(event, "inputRevision");
-};
-
-export const rangeChange = (event: Event) => {
-  capture(event, "changeRevision");
-};
-
-export const unitChanged = (event: Event) => {
-  if (state.disabled || !(event instanceof CustomEvent) || !Array.isArray(event.detail)) {
-    return;
-  }
-  state.number = Number(event.detail[0]);
-  state.unit = String(event.detail[1]);
-  state.pendingKind = "arbitrary";
-  state.pendingNumber = state.number;
-  state.pendingUnit = state.unit;
-  state.inputRevision++;
-  state.changeRevision++;
-};
-
-/** Reads the default value from its hidden seed. Built in the browser, the fieldset's ref
- * is set before its children are appended, so the seed is read once they are (a microtask
- * later): the parts the value is written into exist by then too. */
-const seedFromDefault = (): void => {
-  if (initialized) return;
-  const host = owner();
-  const seed = host?.querySelector<HTMLInputElement>(
-    ':scope > [data-part="box-value-control-default"]',
-  );
-  if (!seed) {
-    if (host && seedTries++ < 3) queueMicrotask(seedFromDefault);
-    return;
-  }
-  initialized = true;
-  state.arbitrary = seed.dataset.kind === "arbitrary";
-  state.named = seed.value || options()[0]?.value || "";
-  state.number = Number(seed.dataset.number ?? "0");
-  state.unit = seed.dataset.unit ?? "px";
-  const selected = options().find((option) => option.value === state.named) ?? options()[0];
-  state.namedLabel = selected?.dataset.label ?? "";
-};
-
-Publr.effect(() => {
-  if (owner()) queueMicrotask(seedFromDefault);
-});
-
-Publr.effect(() => {
-  const arbitrary = state.arbitrary;
-  const named = state.named;
-  const namedLabel = state.namedLabel;
-  const number = state.number;
-  const unit = state.unit;
-  const disabled = state.disabled;
-  const host = owner();
-  if (!host) return;
-
-  const namedPart = host.querySelector<HTMLElement>(':scope [data-part="box-value-control-named"]');
-  const arbitraryPart = host.querySelector<HTMLElement>(
-    ':scope [data-part="box-value-control-arbitrary"]',
-  );
-  if (namedPart) namedPart.hidden = arbitrary;
-  if (arbitraryPart) arbitraryPart.hidden = !arbitrary;
-
-  const namedInput = namedPart?.querySelector<HTMLInputElement>('input[type="range"]');
-  const scaleMaximum = Math.max(1, options().length - 1);
-  const selectedIndex = Math.max(
-    0,
-    options().findIndex((option) => option.value === named),
-  );
-  if (namedInput) {
-    namedInput.max = String(scaleMaximum);
-    namedInput.value = String(selectedIndex);
-    namedInput.disabled = disabled;
-    namedInput.setAttribute("aria-label", host.dataset.label ?? Publr.t("Value"));
-    namedInput.setAttribute("aria-valuetext", namedLabel);
-  }
-  const namedRange = namedPart?.querySelector<HTMLElement>('[data-part="range-scale-picker"]');
-  namedRange?.style.setProperty("--range-min", "0");
-  namedRange?.style.setProperty("--range-max", String(scaleMaximum));
-  namedRange?.style.setProperty("--range-step", "1");
-  namedRange?.style.setProperty("--range-value", String(selectedIndex));
-  const label = namedPart?.querySelector<HTMLElement>('[data-part="box-value-control-label"]');
-  if (label) {
-    label.textContent = namedLabel;
-    label.setAttribute("aria-label", Publr.t("Selected {name}", { name: host.dataset.label ?? Publr.t("value") }));
-  }
-  const tooltipLabel = namedPart?.querySelector<HTMLElement>(
-    '[data-part="range-picker-tooltip"] [data-text-variant]',
-  );
-  if (tooltipLabel) tooltipLabel.textContent = namedLabel;
-
-  const numberInput = arbitraryPart?.querySelector<HTMLInputElement>('input[type="number"]');
-  if (numberInput) numberInput.value = String(number);
-  const numberOwner = numberInput?.closest<HTMLElement>('[data-part="unit-control-number"]');
-  if (numberOwner) numberOwner.dataset.publrValue = String(number);
-  const valueProbe = numberOwner?.querySelector<HTMLElement>(
-    '[data-part="unit-control-width-probe"][data-probe="value"]',
-  );
-  if (valueProbe) valueProbe.dataset.value = String(number);
-  const rangeInputElement = arbitraryPart?.querySelector<HTMLInputElement>('input[type="range"]');
-  if (rangeInputElement) {
-    rangeInputElement.value = String(number);
-    rangeInputElement.disabled = disabled;
-    rangeInputElement.setAttribute("aria-valuetext", String(number));
-  }
-  const range = arbitraryPart?.querySelector<HTMLElement>('[data-part="range-picker"]');
-  range?.style.setProperty("--range-value", String(number));
-
-  const select = arbitraryPart?.querySelector<HTMLElement>('[data-part="select"]');
-  if (select) select.dataset.publrValue = unit;
-  const unitValue = select?.querySelector<HTMLInputElement>('input[data-part="value"]');
-  if (unitValue) unitValue.value = unit;
-  const unitLabel = select?.querySelector<HTMLElement>('[data-part="label"]');
-  if (unitLabel) unitLabel.textContent = unit;
-});
-
-Publr.effect(() => {
-  const revision = state.inputRevision;
-  if (!revision || revision === deliveredInputRevision) return;
-  deliveredInputRevision = revision;
-  owner()?.dispatchEvent(
-    new CustomEvent("boxvaluecontrolinput", {
-      detail: detail(),
-      bubbles: true,
-    }),
-  );
-});
-
-Publr.effect(() => {
-  const revision = state.changeRevision;
-  if (!revision || revision === deliveredChangeRevision) return;
-  deliveredChangeRevision = revision;
-  owner()?.dispatchEvent(
-    new CustomEvent("boxvaluecontrolchange", {
-      detail: detail(),
-      bubbles: true,
-    }),
-  );
-});
+export const BoxValueControlContext = Publr.context();
 
 export type BoxValueControlProps = {
   children: JSX.Element;
@@ -224,7 +29,200 @@ export function BoxValueControl({
   onInput,
   onChange,
 }: BoxValueControlProps) {
-  state.disabled = disabled;
+  const isDisabled = Publr.state(false);
+  const arbitrary = Publr.state(false);
+  const named = Publr.state("");
+  const namedLabel = Publr.state("");
+  const number = Publr.state(0);
+  const unit = Publr.state("px");
+  const pendingKind = Publr.state("named");
+  const pendingNamed = Publr.state("");
+  const pendingNumber = Publr.state(0);
+  const pendingUnit = Publr.state("px");
+  const inputRevision = Publr.state(0);
+  const changeRevision = Publr.state(0);
+
+  const root = Publr.ref();
+  let initialized = false;
+  let seedTries = 0;
+  let deliveredInputRevision = 0;
+  let deliveredChangeRevision = 0;
+
+  const owner = () => root.current as HTMLFieldSetElement | null;
+  const options = () => [
+    ...(owner()?.querySelectorAll<HTMLInputElement>(
+      ':scope [data-part="box-value-control-option"]',
+    ) ?? []),
+  ];
+  const optionAt = (index: number) => options()[index];
+  const detail = () =>
+    pendingKind.value === "named" ? pendingNamed.value : [pendingNumber.value, pendingUnit.value];
+
+  const toggleMode = () => {
+    if (!isDisabled.value) arbitrary.value = !arbitrary.value;
+  };
+
+  const capture = (event: Event, revision: "inputRevision" | "changeRevision") => {
+    if (isDisabled.value) return;
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.type !== "range") return;
+    const namedPart = input.closest<HTMLElement>('[data-part="box-value-control-named"]');
+    if (namedPart) {
+      const option = optionAt(Number(input.value));
+      if (!option) return;
+      named.value = option.value;
+      namedLabel.value = option.dataset.label ?? "";
+      pendingKind.value = "named";
+      pendingNamed.value = option.value;
+    } else {
+      number.value = input.valueAsNumber;
+      pendingKind.value = "arbitrary";
+      pendingNumber.value = input.valueAsNumber;
+      pendingUnit.value = unit.value;
+    }
+    state[revision]++;
+  };
+
+  const rangeInput = (event: Event) => {
+    capture(event, "inputRevision");
+  };
+
+  const rangeChange = (event: Event) => {
+    capture(event, "changeRevision");
+  };
+
+  const unitChanged = (event: Event) => {
+    if (isDisabled.value || !(event instanceof CustomEvent) || !Array.isArray(event.detail)) {
+      return;
+    }
+    number.value = Number(event.detail[0]);
+    unit.value = String(event.detail[1]);
+    pendingKind.value = "arbitrary";
+    pendingNumber.value = number.value;
+    pendingUnit.value = unit.value;
+    inputRevision.value++;
+    changeRevision.value++;
+  };
+
+  /** Reads the default value from its hidden seed. Built in the browser, the fieldset's ref
+   * is set before its children are appended, so the seed is read once they are (a microtask
+   * later): the parts the value is written into exist by then too. */
+  const seedFromDefault = (): void => {
+    if (initialized) return;
+    const host = owner();
+    const seed = host?.querySelector<HTMLInputElement>(
+      ':scope > [data-part="box-value-control-default"]',
+    );
+    if (!seed) {
+      if (host && seedTries++ < 3) queueMicrotask(seedFromDefault);
+      return;
+    }
+    initialized = true;
+    arbitrary.value = seed.dataset.kind === "arbitrary";
+    named.value = seed.value || options()[0]?.value || "";
+    number.value = Number(seed.dataset.number ?? "0");
+    unit.value = seed.dataset.unit ?? "px";
+    const selected = options().find((option) => option.value === named.value) ?? options()[0];
+    namedLabel.value = selected?.dataset.label ?? "";
+  };
+
+  Publr.effect(() => {
+    if (owner()) queueMicrotask(seedFromDefault);
+  });
+
+  Publr.effect(() => {
+    const arbitraryNow = arbitrary.value;
+    const namedNow = named.value;
+    const namedLabelNow = namedLabel.value;
+    const numberNow = number.value;
+    const unitNow = unit.value;
+    const disabled = isDisabled.value;
+    const host = owner();
+    if (!host) return;
+
+    const namedPart = host.querySelector<HTMLElement>(':scope [data-part="box-value-control-named"]');
+    const arbitraryPart = host.querySelector<HTMLElement>(
+      ':scope [data-part="box-value-control-arbitrary"]',
+    );
+    if (namedPart) namedPart.hidden = arbitraryNow;
+    if (arbitraryPart) arbitraryPart.hidden = !arbitraryNow;
+
+    const namedInput = namedPart?.querySelector<HTMLInputElement>('input[type="range"]');
+    const scaleMaximum = Math.max(1, options().length - 1);
+    const selectedIndex = Math.max(
+      0,
+      options().findIndex((option) => option.value === namedNow),
+    );
+    if (namedInput) {
+      namedInput.max = String(scaleMaximum);
+      namedInput.value = String(selectedIndex);
+      namedInput.disabled = disabled;
+      namedInput.setAttribute("aria-label", host.dataset.label ?? Publr.t("Value"));
+      namedInput.setAttribute("aria-valuetext", namedLabelNow);
+    }
+    const namedRange = namedPart?.querySelector<HTMLElement>('[data-part="range-scale-picker"]');
+    namedRange?.style.setProperty("--range-min", "0");
+    namedRange?.style.setProperty("--range-max", String(scaleMaximum));
+    namedRange?.style.setProperty("--range-step", "1");
+    namedRange?.style.setProperty("--range-value", String(selectedIndex));
+    const label = namedPart?.querySelector<HTMLElement>('[data-part="box-value-control-label"]');
+    if (label) {
+      label.textContent = namedLabelNow;
+      label.setAttribute("aria-label", Publr.t("Selected {name}", { name: host.dataset.label ?? Publr.t("value") }));
+    }
+    const tooltipLabel = namedPart?.querySelector<HTMLElement>(
+      '[data-part="range-picker-tooltip"] [data-text-variant]',
+    );
+    if (tooltipLabel) tooltipLabel.textContent = namedLabelNow;
+
+    const numberInput = arbitraryPart?.querySelector<HTMLInputElement>('input[type="number"]');
+    if (numberInput) numberInput.value = String(numberNow);
+    const numberOwner = numberInput?.closest<HTMLElement>('[data-part="unit-control-number"]');
+    if (numberOwner) numberOwner.dataset.publrValue = String(numberNow);
+    const valueProbe = numberOwner?.querySelector<HTMLElement>(
+      '[data-part="unit-control-width-probe"][data-probe="value"]',
+    );
+    if (valueProbe) valueProbe.dataset.value = String(numberNow);
+    const rangeInputElement = arbitraryPart?.querySelector<HTMLInputElement>('input[type="range"]');
+    if (rangeInputElement) {
+      rangeInputElement.value = String(numberNow);
+      rangeInputElement.disabled = disabled;
+      rangeInputElement.setAttribute("aria-valuetext", String(numberNow));
+    }
+    const range = arbitraryPart?.querySelector<HTMLElement>('[data-part="range-picker"]');
+    range?.style.setProperty("--range-value", String(numberNow));
+
+    const select = arbitraryPart?.querySelector<HTMLElement>('[data-part="select"]');
+    if (select) select.dataset.publrValue = unitNow;
+    const unitValue = select?.querySelector<HTMLInputElement>('input[data-part="value"]');
+    if (unitValue) unitValue.value = unitNow;
+    const unitLabel = select?.querySelector<HTMLElement>('[data-part="label"]');
+    if (unitLabel) unitLabel.textContent = unitNow;
+  });
+
+  Publr.effect(() => {
+    const revision = inputRevision.value;
+    if (!revision || revision === deliveredInputRevision) return;
+    deliveredInputRevision = revision;
+    owner()?.dispatchEvent(
+      new CustomEvent("boxvaluecontrolinput", {
+        detail: detail(),
+        bubbles: true,
+      }),
+    );
+  });
+
+  Publr.effect(() => {
+    const revision = changeRevision.value;
+    if (!revision || revision === deliveredChangeRevision) return;
+    deliveredChangeRevision = revision;
+    owner()?.dispatchEvent(
+      new CustomEvent("boxvaluecontrolchange", {
+        detail: detail(),
+        bubbles: true,
+      }),
+    );
+  });
 
   const emitInput = (event: Event) => {
     onInput?.((event as CustomEvent<BoxValue>).detail);
@@ -233,32 +231,35 @@ export function BoxValueControl({
     onChange?.((event as CustomEvent<BoxValue>).detail);
   };
 
+  isDisabled.value = disabled;
   return (
-    <fieldset
-      id={id}
-      class={["m-0 min-w-0 border-0 p-0 disabled:pointer-events-none disabled:opacity-45", classes]}
-      disabled={disabled}
-      data-part="box-value-control"
-      data-label={label}
-      onBoxValueControlInput={emitInput}
-      onBoxValueControlChange={emitChange}
-      ref={root}
-      onInput={rangeInput}
-      onChange={rangeChange}
-      onUnitControlChange={unitChanged}
-    >
-      <input
-        type="hidden"
-        data-part="box-value-control-default"
-        data-kind={typeof defaultValue === "string" ? "named" : "arbitrary"}
-        data-number={typeof defaultValue === "string" ? undefined : defaultValue[0]}
-        data-unit={typeof defaultValue === "string" ? undefined : defaultValue[1]}
-        value={typeof defaultValue === "string" ? defaultValue : ""}
-      />
-      <div class="grid min-h-9 flex items-center gap-2" data-part="box-value-control-layout">
-        {children}
-      </div>
-    </fieldset>
+    <BoxValueControlContext value={{ isDisabled, arbitrary, named, namedLabel, number, unit, pendingKind, pendingNamed, pendingNumber, pendingUnit, inputRevision, changeRevision, root, toggleMode, rangeInput, rangeChange, unitChanged }}>
+      <fieldset
+        id={id}
+        class={["m-0 min-w-0 border-0 p-0 disabled:pointer-events-none disabled:opacity-45", classes]}
+        disabled={disabled}
+        data-part="box-value-control"
+        data-label={label}
+        onBoxValueControlInput={emitInput}
+        onBoxValueControlChange={emitChange}
+        ref={root}
+        onInput={rangeInput}
+        onChange={rangeChange}
+        onUnitControlChange={unitChanged}
+      >
+        <input
+          type="hidden"
+          data-part="box-value-control-default"
+          data-kind={typeof defaultValue === "string" ? "named" : "arbitrary"}
+          data-number={typeof defaultValue === "string" ? undefined : defaultValue[0]}
+          data-unit={typeof defaultValue === "string" ? undefined : defaultValue[1]}
+          value={typeof defaultValue === "string" ? defaultValue : ""}
+        />
+        <div class="grid min-h-9 flex items-center gap-2" data-part="box-value-control-layout">
+          {children}
+        </div>
+      </fieldset>
+    </BoxValueControlContext>
   );
 }
 

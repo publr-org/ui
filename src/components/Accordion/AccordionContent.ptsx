@@ -1,5 +1,5 @@
 import { Publr } from "publr-jsx";
-import { state } from "./Accordion.ptsx";
+import { AccordionContext } from "./Accordion.ptsx";
 import { Text } from "../Text/Text.ptsx";
 
 export type AccordionContentProps = {
@@ -9,12 +9,13 @@ export type AccordionContentProps = {
 };
 
 export function AccordionContent({ id, classes = "", children }: AccordionContentProps) {
+  const { values } = AccordionContext.use();
   return (
     <div
       id={id}
       class={["hidden pb-4", classes]}
       data-part="content"
-      hidden={!state.values.includes(Publr.dataset("value"))}
+      hidden={!values.value.includes(Publr.dataset("value"))}
     >
       <Text variant="body-md" tone="muted">
         {children}

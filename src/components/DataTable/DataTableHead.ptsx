@@ -3,7 +3,7 @@
 // plus the column key the visibility menu toggles. Non-hideable columns use
 // plain TableHead.
 import { Publr } from "publr-jsx";
-import { state } from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 
 export type DataTableHeadProps = {
   id?: string;
@@ -13,13 +13,14 @@ export type DataTableHeadProps = {
 };
 
 export function DataTableHead({ id, classes = "", column, children }: DataTableHeadProps) {
+  const { hiddenColumns } = DataTableContext.use();
   return (
     <th
       id={id}
       class={[
         "h-9 whitespace-nowrap px-5 text-left align-middle text-xs font-medium text-muted-foreground",
         classes,
-        state.hiddenColumns.includes(Publr.dataset("column")) ? "hidden!" : "",
+        hiddenColumns.value.includes(Publr.dataset("column")) ? "hidden!" : "",
       ]}
       data-column={column}
     >

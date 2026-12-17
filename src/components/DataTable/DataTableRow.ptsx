@@ -6,7 +6,7 @@
 // membership is over HIDDEN rows (falsy default = visible) so rows cloned
 // into a live list are visible before their identity bind has written.
 import { Publr } from "publr-jsx";
-import { state } from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 
 export type DataTableRowProps = {
   id?: string;
@@ -17,13 +17,14 @@ export type DataTableRowProps = {
 };
 
 export function DataTableRow({ id, classes = "", rowId, searchText, children }: DataTableRowProps) {
+  const { hiddenRowIds } = DataTableContext.use();
   return (
     <tr
       id={id}
       class={[
         "border-b border-border transition-colors last:border-b-0 hover:bg-muted/30",
         classes,
-        state.hiddenRowIds.includes(Publr.dataset("rowId")) ? "hidden!" : "",
+        hiddenRowIds.value.includes(Publr.dataset("rowId")) ? "hidden!" : "",
       ]}
       data-part="row"
       data-row-id={rowId}

@@ -1,4 +1,4 @@
-import { state, content, keepFocus, dismiss } from "./MultiSelect.ptsx";
+import { MultiSelectContext } from "./MultiSelect.ptsx";
 
 export type MultiSelectContentProps = {
   id?: string;
@@ -13,6 +13,7 @@ export function MultiSelectContent({
   align = "left",
   classes = "",
 }: MultiSelectContentProps) {
+  const { open, content, keepFocus, dismiss } = MultiSelectContext.use();
   return (
     <div
       id={id}
@@ -25,10 +26,10 @@ export function MultiSelectContent({
       onDismiss={dismiss}
       portal
       position={align}
-      hidden={!state.open}
+      hidden={!open.value}
       class={[
         "hidden fixed z-50 max-h-[var(--publr-available-height)] w-max max-w-[calc(100vw-1rem)] flex-col gap-[1px] overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg",
-        state.open ? "flex" : "",
+        open.value ? "flex" : "",
         "min-w-[var(--publr-anchor-width)]",
         classes,
       ]}

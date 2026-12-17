@@ -3,8 +3,8 @@
 // root owns pointer dismissal (clicks that land on it, not the panel) and
 // the keyboard handler (focus is trapped inside the panel, so every key in
 // the dialog bubbles here), and a form submitted inside closes it. SSR renders closed: the static `hidden` class
-// is the initial state and `hidden={!state.open}` is the live gate.
-import { backdrop, backdropDismiss, closeOnSubmit, dialogKeydown, panel, state } from "./Dialog.ptsx";
+// is the initial state and `hidden={!open.value}` is the live gate.
+import { DialogContext } from "./Dialog.ptsx";
 
 export type DialogContentProps = {
   id?: string;
@@ -17,6 +17,7 @@ export type DialogContentProps = {
 };
 
 export function DialogContent({ id, classes = "", size = "default", children }: DialogContentProps) {
+  const { open, backdrop, backdropDismiss, closeOnSubmit, dialogKeydown, panel } = DialogContext.use();
   return (
     <div
       class={["hidden fixed inset-0 z-50 overflow-y-auto bg-black/50 p-4", size === "full" ? "" : "pt-[12vh]"]}
@@ -26,7 +27,7 @@ export function DialogContent({ id, classes = "", size = "default", children }: 
       onKeyDown={dialogKeydown}
       onSubmit={closeOnSubmit}
       portal
-      hidden={!state.open}
+      hidden={!open.value}
     >
       <div
         id={id}

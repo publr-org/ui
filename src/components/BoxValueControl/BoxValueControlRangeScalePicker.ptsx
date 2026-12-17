@@ -1,5 +1,5 @@
 import { Publr } from "publr-jsx";
-import { state, toggleMode } from "./BoxValueControl.ptsx";
+import { BoxValueControlContext } from "./BoxValueControl.ptsx";
 import { Button } from "../Button/Button.ptsx";
 import { Icon } from "../Icon/Icon.ptsx";
 import { RangePickerBase } from "../RangePicker/RangePickerBase.ptsx";
@@ -11,11 +11,12 @@ export type BoxValueControlRangeScalePickerProps = {
 export function BoxValueControlRangeScalePicker({
   children,
 }: BoxValueControlRangeScalePickerProps) {
+  const { arbitrary, toggleMode } = BoxValueControlContext.use();
   return (
     <div
       class="flex-1 col-start-2 row-start-1 grid min-h-9 grid-cols-[minmax(0,1fr)_48px_32px] items-center gap-2"
       data-part="box-value-control-named"
-      hidden={state.arbitrary}
+      hidden={arbitrary.value}
     >
       {children}
       <RangePickerBase

@@ -1,0 +1,18 @@
+// A menu item that loads the table it is drawn in at `href`, in place, as its pills and
+// pages do ("Clear changes" in a view's menu). Drawn inside a DataTable.
+import { DataTableContext } from "./DataTable.ptsx";
+import { DropdownMenuItem } from "../Dropdown/DropdownMenuItem.ptsx";
+
+export type DataTableMenuItemProps = {
+  href: string;
+  children?: JSX.Element;
+};
+
+export function DataTableMenuItem({ href, children }: DataTableMenuItemProps) {
+  const { onNavigate } = DataTableContext.use();
+  return (
+    <DropdownMenuItem onClick={onNavigate} href={href}>
+      {children}
+    </DropdownMenuItem>
+  );
+}

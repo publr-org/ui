@@ -3,7 +3,7 @@
 // bindings; activation is one pure pageSelectionChanged transition whose
 // scope is the whole rendered page, including rows the quick filter hides.
 import { Publr } from "publr-jsx";
-import { state, pageSelectionChanged } from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 import { Checkbox } from "../Checkbox/Checkbox.ptsx";
 
 export type DataTableSelectAllProps = {
@@ -17,14 +17,15 @@ export function DataTableSelectAll({
   classes = "",
   label = "",
 }: DataTableSelectAllProps) {
+  const { allSelected, partiallySelected, pageSelectionChanged } = DataTableContext.use();
   return (
     <Checkbox
       id={id}
       classes={classes}
       aria-label={label !== "" ? label : Publr.t("Select all rows")}
       onChange={pageSelectionChanged}
-      checked={state.allSelected}
-      indeterminate={state.partiallySelected}
+      checked={allSelected.value}
+      indeterminate={partiallySelected.value}
     />
   );
 }

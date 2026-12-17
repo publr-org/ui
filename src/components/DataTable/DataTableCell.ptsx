@@ -1,5 +1,5 @@
 import { Publr } from "publr-jsx";
-import { state } from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 
 export type DataTableCellProps = {
   id?: string;
@@ -9,13 +9,14 @@ export type DataTableCellProps = {
 };
 
 export function DataTableCell({ id, classes = "", column, children }: DataTableCellProps) {
+  const { hiddenColumns } = DataTableContext.use();
   return (
     <td
       id={id}
       class={[
         "px-5 py-2 align-middle",
         classes,
-        state.hiddenColumns.includes(Publr.dataset("column")) ? "hidden!" : "",
+        hiddenColumns.value.includes(Publr.dataset("column")) ? "hidden!" : "",
       ]}
       data-column={column}
     >

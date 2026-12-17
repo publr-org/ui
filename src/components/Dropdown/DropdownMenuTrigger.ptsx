@@ -1,5 +1,5 @@
 import { Publr, Slot } from "publr-jsx";
-import { opener, state, toggle, trigger, triggerKeydown } from "./Dropdown.ptsx";
+import { DropdownMenuContext } from "./Dropdown.ptsx";
 
 export type DropdownMenuTriggerProps = {
   id?: string;
@@ -21,13 +21,14 @@ export function DropdownMenuTrigger({
   openOn,
   children,
 }: DropdownMenuTriggerProps) {
+  const { open, opener, toggle, trigger, triggerKeydown } = DropdownMenuContext.use();
   if (openOn) {
-    const open = opener();
+    const openMenu = opener();
     Publr.effect(() => {
       const onKey = (event: KeyboardEvent) => {
         if (event.defaultPrevented || !openOn(event)) return;
         event.preventDefault();
-        open();
+        openMenu();
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
@@ -45,7 +46,7 @@ export function DropdownMenuTrigger({
           onClick={toggle}
           onKeyDown={triggerKeydown}
           aria-haspopup="menu"
-          aria-expanded={state.open}
+          aria-expanded={open.value}
           aria-label={label}
         >
           {children}
@@ -61,7 +62,7 @@ export function DropdownMenuTrigger({
           onClick={toggle}
           onKeyDown={triggerKeydown}
           aria-haspopup="menu"
-          aria-expanded={state.open}
+          aria-expanded={open.value}
           aria-label={label}
         >
           {children}

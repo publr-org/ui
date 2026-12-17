@@ -1,5 +1,5 @@
 import { Publr } from "publr-jsx";
-import { filterRows } from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 import { Input } from "../Input/Input.ptsx";
 export type DataTableFilterProps = {
   id?: string;
@@ -17,6 +17,7 @@ export function DataTableFilter({
   placeholder = "",
   label = "",
 }: DataTableFilterProps) {
+  const { filterRows } = DataTableContext.use();
   return (
     <Input
       id={id}

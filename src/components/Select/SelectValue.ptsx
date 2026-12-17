@@ -1,5 +1,5 @@
 import { Publr } from "publr-jsx";
-import { state } from "./Select.ptsx";
+import { SelectContext } from "./Select.ptsx";
 import { Text } from "../Text/Text.ptsx";
 
 export type SelectValueProps = {
@@ -9,6 +9,7 @@ export type SelectValueProps = {
 };
 
 export function SelectValue({ id, children, classes = "" }: SelectValueProps) {
+  const { label } = SelectContext.use();
   return (
     <Text
       id={id}
@@ -18,13 +19,13 @@ export function SelectValue({ id, children, classes = "" }: SelectValueProps) {
       <span
         class={[
           "block min-w-0 truncate",
-          state.label ? "text-foreground" : "text-muted-foreground",
+          label.value ? "text-foreground" : "text-muted-foreground",
         ]}
         data-part="label"
         data-placeholder={children}
         data-text-tone="muted"
       >
-        {state.label || Publr.dataset("placeholder")}
+        {label.value || Publr.dataset("placeholder")}
       </span>
     </Text>
   );

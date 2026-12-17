@@ -4,7 +4,7 @@
 // selectedCount, and BulkActionsClear invokes clearSelection — the old
 // "consumer wires the JS" contract is superseded by the store bindings.
 import { Publr } from "publr-jsx";
-import { state } from "../DataTable/DataTable.ptsx";
+import { DataTableContext } from "../DataTable/DataTable.ptsx";
 
 export type BulkActionsProps = {
   id?: string;
@@ -13,19 +13,20 @@ export type BulkActionsProps = {
 };
 
 export function BulkActions({ id, classes = "", children }: BulkActionsProps) {
+  const { anySelected, selectedCount } = DataTableContext.use();
   return (
     <div
       id={id}
       class={[
         "h-10 items-center gap-3 border-b border-border bg-primary/10 px-5 text-xs text-primary",
-        state.anySelected ? "flex" : "hidden",
+        anySelected.value ? "flex" : "hidden",
         classes,
       ]}
       data-part="bulk-actions"
-      hidden={!state.anySelected}
+      hidden={!anySelected.value}
     >
       <strong data-part="count">
-        {Publr.tn("{count} selected", "{count} selected", state.selectedCount)}
+        {Publr.tn("{count} selected", "{count} selected", selectedCount.value)}
       </strong>
       {children}
     </div>

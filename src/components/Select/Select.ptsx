@@ -1,236 +1,9 @@
-// Compound single-select root. Its state is a context (`Publr.context`):
-// one for each root drawn; the sibling parts import `state`, the refs, and the
-// actions, and reach the nearest root's.
+// Compound single-select root. Each root keeps its own values, refs and
+// handlers in its body and provides them with <SelectContext>; the sibling parts take
+// them with `SelectContext.use()`, the nearest root's.
 import { Publr } from "publr-jsx";
 
-export const state = Publr.context({
-  open: false,
-  value: "",
-  configured: "",
-  controlled: false,
-  disabled: false,
-  autoWidth: false,
-  focusIndex: 0,
-  focusRevision: 0,
-  restoreFocusRevision: 0,
-  activationIndex: -1,
-  activationRevision: 0,
-  pendingValue: "",
-  changeRevision: 0,
-  controlledRestoreRevision: 0,
-  get label(): string {
-    const selected = (content.current as HTMLElement | null)?.querySelector<HTMLElement>(
-      `[data-part="option"][data-value="${CSS.escape(state.value)}"]`,
-    );
-    return selected?.dataset.label ?? "";
-  },
-});
-
-export const root = Publr.ref();
-export const trigger = Publr.ref();
-export const content = Publr.ref();
-
-let focusedRevision = 0;
-let restoredFocusRevision = 0;
-let activatedRevision = 0;
-let deliveredRevision = 0;
-let controlledRestoreDelivered = 0;
-
-const isDisabled = (element: HTMLElement) =>
-  ("disabled" in element && Boolean((element as HTMLButtonElement).disabled)) ||
-  element.getAttribute("aria-disabled") === "true";
-
-const options = () =>
-  content.current
-    ? [
-        ...(content.current as HTMLElement).querySelectorAll<HTMLElement>('[data-part="option"]'),
-      ].filter((option) => !isDisabled(option))
-    : [];
-
-const focusOption = (index: number) => {
-  const enabled = options();
-  if (!enabled.length) return;
-  const active = (index + enabled.length) % enabled.length;
-  enabled.forEach((option, optionIndex) => (option.tabIndex = optionIndex === active ? 0 : -1));
-  enabled[active]?.focus();
-};
-
-const openAt = (edge: "selected" | "first" | "last") => {
-  state.open = true;
-  const enabled = options();
-  const selected = enabled.findIndex((option) => option.dataset.value === state.value);
-  state.focusIndex =
-    edge === "last" ? enabled.length - 1 : edge === "first" ? 0 : Math.max(0, selected);
-  state.focusRevision++;
-};
-
-const close = (restoreFocus = false) => {
-  state.open = false;
-  if (restoreFocus) state.restoreFocusRevision++;
-};
-
-export const toggle = (event: Event) => {
-  if (event.defaultPrevented || state.disabled) return;
-  if (state.open) close();
-  else openAt("selected");
-};
-
-export const triggerKeydown = (event: Event) => {
-  if (!(event instanceof KeyboardEvent) || state.disabled) return;
-  if (event.key === "ArrowDown") {
-    event.preventDefault();
-    openAt("first");
-  } else if (event.key === "ArrowUp") {
-    event.preventDefault();
-    openAt("last");
-  } else if (event.key === "Escape") {
-    event.preventDefault();
-    close(true);
-  }
-};
-
-export const contentKeydown = (event: Event) => {
-  if (!(event instanceof KeyboardEvent)) return;
-  const enabled = options();
-  const current = enabled.indexOf(
-    (content.current as HTMLElement | null)?.ownerDocument.activeElement as HTMLElement,
-  );
-  if (event.key === "Escape") {
-    event.preventDefault();
-    close(true);
-  } else if (event.key === "Tab") {
-    close();
-  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    state.focusIndex = current + (event.key === "ArrowDown" ? 1 : -1);
-    state.focusRevision++;
-  } else if (event.key === "Home" || event.key === "End") {
-    event.preventDefault();
-    state.focusIndex = event.key === "Home" ? 0 : enabled.length - 1;
-    state.focusRevision++;
-  } else if ((event.key === "Enter" || event.key === " ") && current >= 0) {
-    event.preventDefault();
-    state.activationIndex = current;
-    state.activationRevision++;
-  } else if (
-    event.key !== " " &&
-    event.key.length === 1 &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey
-  ) {
-    const query = event.key.toLowerCase();
-    const match = enabled.findIndex((option) =>
-      (option.dataset.label ?? option.textContent ?? "").toLowerCase().startsWith(query),
-    );
-    if (match >= 0) {
-      state.focusIndex = match;
-      state.focusRevision++;
-    }
-  }
-};
-
-export const commit = (event: Event) => {
-  const option = event.currentTarget as HTMLElement | null;
-  if (
-    event.defaultPrevented ||
-    state.disabled ||
-    !option ||
-    option.dataset.publrState === "disabled"
-  ) {
-    return;
-  }
-  const next = option.dataset.value ?? "";
-  if (!state.controlled) state.value = next;
-  close();
-  state.pendingValue = next;
-  state.changeRevision++;
-};
-
-export const dismiss = (event: Event) => {
-  const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
-  close(reason === "escape");
-};
-
-Publr.effect(() => {
-  if (!state.open) options().forEach((option) => (option.tabIndex = -1));
-});
-
-Publr.effect(() => {
-  const control = trigger.current as HTMLElement | null;
-  const panel = content.current as HTMLElement | null;
-  if (!control || !panel) return;
-  if (!panel.id) {
-    let sequence = 0;
-    let candidate = "";
-    do {
-      candidate = `publr-select-${++sequence}`;
-    } while (panel.ownerDocument.getElementById(candidate));
-    panel.id = candidate;
-  }
-  control.setAttribute("aria-controls", panel.id);
-});
-
-Publr.effect(() => {
-  const control = trigger.current as HTMLElement | null;
-  const slot = control?.querySelector<HTMLElement>('[data-part="value-slot"]');
-  if (!slot || slot.querySelector('[data-part="sizing-option"]')) return;
-  const label = slot.querySelector<HTMLElement>('[data-part="label"]');
-  const labels = [
-    label?.dataset.placeholder ?? "",
-    ...[
-      ...((content.current as HTMLElement | null)?.querySelectorAll<HTMLElement>(
-        '[data-part="option"]',
-      ) ?? []),
-    ].map((option) => option.dataset.label ?? option.textContent ?? ""),
-  ];
-  for (const text of labels.filter(Boolean)) {
-    const ghost = slot.ownerDocument.createElement("span");
-    ghost.dataset.part = "sizing-option";
-    ghost.className = "invisible col-start-1 row-start-1 min-w-0 overflow-hidden whitespace-nowrap";
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.textContent = text;
-    slot.append(ghost);
-  }
-});
-
-Publr.effect(() => {
-  const revision = state.focusRevision;
-  if (!revision || revision === focusedRevision) return;
-  focusedRevision = revision;
-  focusOption(state.focusIndex);
-});
-
-Publr.effect(() => {
-  const revision = state.restoreFocusRevision;
-  if (!revision || revision === restoredFocusRevision) return;
-  restoredFocusRevision = revision;
-  (trigger.current as HTMLElement | null)?.focus();
-});
-
-Publr.effect(() => {
-  const revision = state.activationRevision;
-  if (!revision || revision === activatedRevision) return;
-  activatedRevision = revision;
-  options()[state.activationIndex]?.click();
-});
-
-Publr.effect(() => {
-  const revision = state.changeRevision;
-  if (!revision || revision === deliveredRevision) return;
-  deliveredRevision = revision;
-  (root.current as HTMLElement | null)?.dispatchEvent(
-    new CustomEvent("selectchange", { detail: state.pendingValue, bubbles: true }),
-  );
-  if (state.controlled) state.controlledRestoreRevision++;
-});
-
-Publr.effect(() => {
-  const revision = state.controlledRestoreRevision;
-  if (!revision || revision === controlledRestoreDelivered) return;
-  controlledRestoreDelivered = revision;
-  state.value = (root.current as HTMLElement | null)?.dataset.publrValue ?? state.configured;
-});
+export const SelectContext = Publr.context();
 
 export type SelectProps = {
   id?: string;
@@ -255,39 +28,269 @@ export function Select({
   children,
   onChange,
 }: SelectProps) {
-  state.value = value ?? defaultValue;
-  state.configured = value ?? defaultValue;
-  state.controlled = value !== undefined;
-  state.disabled = disabled;
-  state.autoWidth = autoWidth;
+  const open = Publr.state(false);
+  const chosen = Publr.state("");
+  const configured = Publr.state("");
+  const controlled = Publr.state(false);
+  const controlDisabled = Publr.state(false);
+  const isAutoWidth = Publr.state(false);
+  const focusIndex = Publr.state(0);
+  const focusRevision = Publr.state(0);
+  const restoreFocusRevision = Publr.state(0);
+  const activationIndex = Publr.state(-1);
+  const activationRevision = Publr.state(0);
+  const pendingValue = Publr.state("");
+  const changeRevision = Publr.state(0);
+  const controlledRestoreRevision = Publr.state(0);
+  const label = Publr.state("");
+
+  const root = Publr.ref();
+  const trigger = Publr.ref();
+  const content = Publr.ref();
+
+  Publr.effect(() => {
+    const option = (content.current as HTMLElement | null)?.querySelector<HTMLElement>(
+      `[data-part="option"][data-value="${CSS.escape(chosen.value)}"]`,
+    );
+    label.value = option?.dataset.label ?? "";
+  });
+
+  let focusedRevision = 0;
+  let restoredFocusRevision = 0;
+  let activatedRevision = 0;
+  let deliveredRevision = 0;
+  let controlledRestoreDelivered = 0;
+
+  const isDisabled = (element: HTMLElement) =>
+    ("disabled" in element && Boolean((element as HTMLButtonElement).disabled)) ||
+    element.getAttribute("aria-disabled") === "true";
+
+  const options = () =>
+    content.current
+      ? [
+          ...(content.current as HTMLElement).querySelectorAll<HTMLElement>('[data-part="option"]'),
+        ].filter((option) => !isDisabled(option))
+      : [];
+
+  const focusOption = (index: number) => {
+    const enabled = options();
+    if (!enabled.length) return;
+    const active = (index + enabled.length) % enabled.length;
+    enabled.forEach((option, optionIndex) => (option.tabIndex = optionIndex === active ? 0 : -1));
+    enabled[active]?.focus();
+  };
+
+  const openAt = (edge: "selected" | "first" | "last") => {
+    open.value = true;
+    const enabled = options();
+    const selected = enabled.findIndex((option) => option.dataset.value === chosen.value);
+    focusIndex.value =
+      edge === "last" ? enabled.length - 1 : edge === "first" ? 0 : Math.max(0, selected);
+    focusRevision.value++;
+  };
+
+  const close = (restoreFocus = false) => {
+    open.value = false;
+    if (restoreFocus) restoreFocusRevision.value++;
+  };
+
+  const toggle = (event: Event) => {
+    if (event.defaultPrevented || controlDisabled.value) return;
+    if (open.value) close();
+    else openAt("selected");
+  };
+
+  const triggerKeydown = (event: Event) => {
+    if (!(event instanceof KeyboardEvent) || controlDisabled.value) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      openAt("first");
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      openAt("last");
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+    }
+  };
+
+  const contentKeydown = (event: Event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    const enabled = options();
+    const current = enabled.indexOf(
+      (content.current as HTMLElement | null)?.ownerDocument.activeElement as HTMLElement,
+    );
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+    } else if (event.key === "Tab") {
+      close();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      focusIndex.value = current + (event.key === "ArrowDown" ? 1 : -1);
+      focusRevision.value++;
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      focusIndex.value = event.key === "Home" ? 0 : enabled.length - 1;
+      focusRevision.value++;
+    } else if ((event.key === "Enter" || event.key === " ") && current >= 0) {
+      event.preventDefault();
+      activationIndex.value = current;
+      activationRevision.value++;
+    } else if (
+      event.key !== " " &&
+      event.key.length === 1 &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      const query = event.key.toLowerCase();
+      const match = enabled.findIndex((option) =>
+        (option.dataset.label ?? option.textContent ?? "").toLowerCase().startsWith(query),
+      );
+      if (match >= 0) {
+        focusIndex.value = match;
+        focusRevision.value++;
+      }
+    }
+  };
+
+  const commit = (event: Event) => {
+    const option = event.currentTarget as HTMLElement | null;
+    if (
+      event.defaultPrevented ||
+      controlDisabled.value ||
+      !option ||
+      option.dataset.publrState === "disabled"
+    ) {
+      return;
+    }
+    const next = option.dataset.value ?? "";
+    if (!controlled.value) chosen.value = next;
+    close();
+    pendingValue.value = next;
+    changeRevision.value++;
+  };
+
+  const dismiss = (event: Event) => {
+    const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
+    close(reason === "escape");
+  };
+
+  Publr.effect(() => {
+    if (!open.value) options().forEach((option) => (option.tabIndex = -1));
+  });
+
+  Publr.effect(() => {
+    const control = trigger.current as HTMLElement | null;
+    const panel = content.current as HTMLElement | null;
+    if (!control || !panel) return;
+    if (!panel.id) {
+      let sequence = 0;
+      let candidate = "";
+      do {
+        candidate = `publr-select-${++sequence}`;
+      } while (panel.ownerDocument.getElementById(candidate));
+      panel.id = candidate;
+    }
+    control.setAttribute("aria-controls", panel.id);
+  });
+
+  Publr.effect(() => {
+    const control = trigger.current as HTMLElement | null;
+    const slot = control?.querySelector<HTMLElement>('[data-part="value-slot"]');
+    if (!slot || slot.querySelector('[data-part="sizing-option"]')) return;
+    const label = slot.querySelector<HTMLElement>('[data-part="label"]');
+    const labels = [
+      label?.dataset.placeholder ?? "",
+      ...[
+        ...((content.current as HTMLElement | null)?.querySelectorAll<HTMLElement>(
+          '[data-part="option"]',
+        ) ?? []),
+      ].map((option) => option.dataset.label ?? option.textContent ?? ""),
+    ];
+    for (const text of labels.filter(Boolean)) {
+      const ghost = slot.ownerDocument.createElement("span");
+      ghost.dataset.part = "sizing-option";
+      ghost.className = "invisible col-start-1 row-start-1 min-w-0 overflow-hidden whitespace-nowrap";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.textContent = text;
+      slot.append(ghost);
+    }
+  });
+
+  Publr.effect(() => {
+    const revision = focusRevision.value;
+    if (!revision || revision === focusedRevision) return;
+    focusedRevision = revision;
+    focusOption(focusIndex.value);
+  });
+
+  Publr.effect(() => {
+    const revision = restoreFocusRevision.value;
+    if (!revision || revision === restoredFocusRevision) return;
+    restoredFocusRevision = revision;
+    (trigger.current as HTMLElement | null)?.focus();
+  });
+
+  Publr.effect(() => {
+    const revision = activationRevision.value;
+    if (!revision || revision === activatedRevision) return;
+    activatedRevision = revision;
+    options()[activationIndex.value]?.click();
+  });
+
+  Publr.effect(() => {
+    const revision = changeRevision.value;
+    if (!revision || revision === deliveredRevision) return;
+    deliveredRevision = revision;
+    (root.current as HTMLElement | null)?.dispatchEvent(
+      new CustomEvent("selectchange", { detail: pendingValue.value, bubbles: true }),
+    );
+    if (controlled.value) controlledRestoreRevision.value++;
+  });
+
+  Publr.effect(() => {
+    const revision = controlledRestoreRevision.value;
+    if (!revision || revision === controlledRestoreDelivered) return;
+    controlledRestoreDelivered = revision;
+    chosen.value = (root.current as HTMLElement | null)?.dataset.publrValue ?? configured.value;
+  });
 
   const emitChange = (event: Event) => {
     onChange?.((event as CustomEvent<string>).detail);
   };
 
+  chosen.value = value ?? defaultValue;
+  configured.value = value ?? defaultValue;
+  controlled.value = value !== undefined;
+  controlDisabled.value = disabled;
+  isAutoWidth.value = autoWidth;
   return (
-    <div
-      class={["relative inline-block", classes]}
-      data-part="select"
-      data-publr-controlled={value === undefined ? "false" : "true"}
-      data-publr-value={value}
-      data-publr-default-value={defaultValue}
-      data-publr-auto-width={autoWidth ? "true" : "false"}
-      data-publr-disabled={disabled ? "true" : "false"}
-      aria-disabled={disabled ? "true" : undefined}
-      onSelectChange={emitChange}
-      ref={root}
-    >
-      <input
-        type="hidden"
-        id={id}
-        name={name}
-        value={state.value}
-        disabled={disabled}
-        data-part="value"
-      />
-      {children}
-    </div>
+    <SelectContext value={{ open, chosen, configured, controlled, controlDisabled, isAutoWidth, focusIndex, focusRevision, restoreFocusRevision, activationIndex, activationRevision, pendingValue, changeRevision, controlledRestoreRevision, label, root, trigger, content, toggle, triggerKeydown, contentKeydown, commit, dismiss }}>
+      <div
+        class={["relative inline-block", classes]}
+        data-part="select"
+        data-publr-controlled={value === undefined ? "false" : "true"}
+        data-publr-value={value}
+        data-publr-default-value={defaultValue}
+        data-publr-auto-width={autoWidth ? "true" : "false"}
+        data-publr-disabled={disabled ? "true" : "false"}
+        aria-disabled={disabled ? "true" : undefined}
+        onSelectChange={emitChange}
+        ref={root}
+      >
+        <input
+          type="hidden"
+          id={id}
+          name={name}
+          value={chosen.value}
+          disabled={disabled}
+          data-part="value"
+        />
+        {children}
+      </div>
+    </SelectContext>
   );
 }
 

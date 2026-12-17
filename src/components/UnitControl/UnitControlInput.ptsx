@@ -1,4 +1,4 @@
-import { state } from "./UnitControl.ptsx";
+import { UnitControlContext } from "./UnitControl.ptsx";
 import { Input } from "../Input/Input.ptsx";
 
 export const UNIT_CONTROL_INPUT_MODES = ["none", "numeric", "decimal"] as const;
@@ -34,6 +34,7 @@ export function UnitControlInput({
   inputMode,
   classes = "",
 }: UnitControlInputProps) {
+  const { isDisabled, isInvalid, isReadOnly } = UnitControlContext.use();
   return (
     <span
       class={["relative grid h-full min-w-0", classes]}
@@ -85,9 +86,9 @@ export function UnitControlInput({
         step={step}
         inputMode={inputMode}
         classes="absolute inset-0 h-full min-w-0 w-full rounded-none border-0 bg-transparent shadow-none hover:border-transparent focus-visible:border-transparent focus-visible:ring-0 disabled:opacity-100 [--input-padding-x:0.5rem] [--input-padding-y:0rem] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        disabled={state.disabled}
-        readOnly={state.readOnly}
-        aria-invalid={state.invalid}
+        disabled={isDisabled.value}
+        readOnly={isReadOnly.value}
+        aria-invalid={isInvalid.value}
       />
     </span>
   );

@@ -2,7 +2,7 @@
 // the menu at the pointer, its `<DropdownMenuContent align="pointer">` beside it in the
 // same `<DropdownMenu>`. Handlers inside the area run first (a canvas selects what was
 // clicked), so the menu lists what applies to it.
-import { contextOpen, point } from "./Dropdown.ptsx";
+import { DropdownMenuContext } from "./Dropdown.ptsx";
 
 export type DropdownMenuContextAreaProps = {
   id?: string;
@@ -11,6 +11,7 @@ export type DropdownMenuContextAreaProps = {
 };
 
 export function DropdownMenuContextArea({ id, classes = "", children }: DropdownMenuContextAreaProps) {
+  const { contextOpen, point } = DropdownMenuContext.use();
   return (
     <div id={id} class={classes} data-part="context-area" onContextMenu={contextOpen}>
       {children}

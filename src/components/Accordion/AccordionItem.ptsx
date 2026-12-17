@@ -1,5 +1,5 @@
 import { Publr } from "publr-jsx";
-import { state, toggle } from "./Accordion.ptsx";
+import { AccordionContext } from "./Accordion.ptsx";
 
 export type AccordionItemProps = {
   id?: string;
@@ -16,6 +16,7 @@ export function AccordionItem({
   disabled = false,
   children,
 }: AccordionItemProps) {
+  const { values, toggle } = AccordionContext.use();
   return (
     <div
       id={id}
@@ -28,7 +29,7 @@ export function AccordionItem({
       data-disabled={disabled ? "" : undefined}
       aria-disabled={disabled ? "true" : undefined}
       onClick={toggle}
-      data-open={state.values.includes(Publr.dataset("value"))}
+      data-open={values.value.includes(Publr.dataset("value"))}
     >
       {children}
     </div>

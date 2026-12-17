@@ -2,7 +2,7 @@
 // restores focus to the trigger; submit buttons stay native and are NOT
 // wrapped in this part.
 import { Slot } from "publr-jsx";
-import { closeDialog } from "./Dialog.ptsx";
+import { DialogContext } from "./Dialog.ptsx";
 
 export type DialogCloseProps = {
   id?: string;
@@ -12,6 +12,7 @@ export type DialogCloseProps = {
 };
 
 export function DialogClose({ id, classes = "", asChild = false, children }: DialogCloseProps) {
+  const { closeDialog } = DialogContext.use();
   return (
     <>
       {asChild ? (

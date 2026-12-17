@@ -3,7 +3,7 @@
 // it, as does a click, ArrowRight or Enter; the parent menu stays open.
 import { Icon } from "../Icon/Icon.ptsx";
 import { Text } from "../Text/Text.ptsx";
-import { state, trigger, subOpen, subLeave, subTriggerKeydown } from "./Dropdown.ptsx";
+import { DropdownMenuContext } from "./Dropdown.ptsx";
 
 export type DropdownMenuSubTriggerProps = {
   id?: string;
@@ -23,6 +23,7 @@ const SIZE_CLASSES = {
 const TEXT_SIZES = { xs: "label-sm", sm: "label-md", md: "body-md" } as const;
 
 export function DropdownMenuSubTrigger({ id, classes = "", size = "md", disabled = false, children }: DropdownMenuSubTriggerProps) {
+  const { open, trigger, subOpen, subLeave, subTriggerKeydown } = DropdownMenuContext.use();
   return (
     <button
       id={id}
@@ -30,7 +31,7 @@ export function DropdownMenuSubTrigger({ id, classes = "", size = "md", disabled
       class={["flex w-full cursor-pointer items-center gap-2 text-left outline-none disabled:pointer-events-none disabled:opacity-50", SIZE_CLASSES[size], classes]}
       role="menuitem"
       aria-haspopup="menu"
-      aria-expanded={state.open}
+      aria-expanded={open.value}
       tabindex={-1}
       disabled={disabled}
       data-part="sub-trigger"

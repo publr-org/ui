@@ -1,4 +1,4 @@
-import { state, content, contentKeydown, dismiss } from "./Select.ptsx";
+import { SelectContext } from "./Select.ptsx";
 
 export type SelectContentProps = {
   id?: string;
@@ -8,6 +8,7 @@ export type SelectContentProps = {
 };
 
 export function SelectContent({ id, children, align = "left", classes = "" }: SelectContentProps) {
+  const { isAutoWidth, open, content, contentKeydown, dismiss } = SelectContext.use();
   return (
     <div
       id={id}
@@ -19,11 +20,11 @@ export function SelectContent({ id, children, align = "left", classes = "" }: Se
       onDismiss={dismiss}
       portal
       position={align}
-      hidden={!state.open}
+      hidden={!open.value}
       class={[
         "hidden fixed z-50 max-h-[var(--publr-available-height)] w-max max-w-[calc(100vw-1rem)] flex-col gap-[1px] overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg",
-        state.open ? "flex" : "",
-        state.autoWidth ? "min-w-0" : "min-w-[var(--publr-anchor-width)]",
+        open.value ? "flex" : "",
+        isAutoWidth.value ? "min-w-0" : "min-w-[var(--publr-anchor-width)]",
         classes,
       ]}
     >

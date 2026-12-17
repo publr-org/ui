@@ -1,5 +1,5 @@
 import { Slot } from "publr-jsx";
-import { openDrawer, state, trigger } from "./Drawer.ptsx";
+import { DrawerContext } from "./Drawer.ptsx";
 
 export type DrawerTriggerProps = {
   id?: string;
@@ -9,6 +9,7 @@ export type DrawerTriggerProps = {
 };
 
 export function DrawerTrigger({ id, classes = "", asChild = false, children }: DrawerTriggerProps) {
+  const { open, trigger, openDrawer } = DrawerContext.use();
   return (
     <>
       {asChild ? (
@@ -19,7 +20,7 @@ export function DrawerTrigger({ id, classes = "", asChild = false, children }: D
           ref={trigger}
           onClick={openDrawer}
           aria-haspopup="dialog"
-          aria-expanded={state.open}
+          aria-expanded={open.value}
         >
           {children}
         </Slot>
@@ -32,7 +33,7 @@ export function DrawerTrigger({ id, classes = "", asChild = false, children }: D
           ref={trigger}
           onClick={openDrawer}
           aria-haspopup="dialog"
-          aria-expanded={state.open}
+          aria-expanded={open.value}
         >
           {children}
         </button>

@@ -1,4 +1,4 @@
-// Drawer heading — the family effect wires its id onto the panel's
+// Drawer heading — the root's effect wires its id onto the panel's
 // aria-labelledby (replacing any DrawerContent `label` fallback).
 
 export type DrawerTitleProps = {

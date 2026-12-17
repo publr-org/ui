@@ -5,7 +5,7 @@
 // Checked means visible; toggling does not dismiss the menu, so several
 // columns can be adjusted in one open.
 import { Publr } from "publr-jsx";
-import { state, toggleColumn } from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 import { Icon } from "../Icon/Icon.ptsx";
 
 export type DataTableColumnToggleProps = {
@@ -21,13 +21,14 @@ export function DataTableColumnToggle({
   column,
   children,
 }: DataTableColumnToggleProps) {
+  const { hiddenColumns, toggleColumn } = DataTableContext.use();
   return (
     <button
       type="button"
       id={id}
       role="menuitemcheckbox"
       aria-checked={
-        state.hiddenColumns.includes(Publr.dataset("columnToggle")) ? "false" : "true"
+        hiddenColumns.value.includes(Publr.dataset("columnToggle")) ? "false" : "true"
       }
       tabindex={-1}
       data-part="item"
@@ -41,7 +42,7 @@ export function DataTableColumnToggle({
       <span
         class={[
           "inline-flex",
-          state.hiddenColumns.includes(Publr.dataset("columnToggle")) ? "invisible" : "",
+          hiddenColumns.value.includes(Publr.dataset("columnToggle")) ? "invisible" : "",
         ]}
       >
         <Icon name="check" size="xs" />

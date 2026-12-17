@@ -1,4 +1,4 @@
-// Dialog heading — the family effect wires its id onto the panel's
+// Dialog heading — the root's effect wires its id onto the panel's
 // aria-labelledby, so every dialog with a title is named automatically.
 
 export type DialogTitleProps = {

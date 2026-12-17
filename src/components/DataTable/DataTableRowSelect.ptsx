@@ -3,7 +3,7 @@
 // the checkbox itself carries no row props. A shift-click selects the range from the
 // row clicked last.
 import { Publr } from "publr-jsx";
-import { state, rowSelectionChanged, rowSelectionClicked } from "./DataTable.ptsx";
+import { DataTableContext } from "./DataTable.ptsx";
 import { Checkbox } from "../Checkbox/Checkbox.ptsx";
 
 export type DataTableRowSelectProps = {
@@ -17,6 +17,7 @@ export function DataTableRowSelect({
   classes = "",
   label = "",
 }: DataTableRowSelectProps) {
+  const { selectedRowIds, rowSelectionChanged, rowSelectionClicked } = DataTableContext.use();
   return (
     <Checkbox
       id={id}
@@ -24,7 +25,7 @@ export function DataTableRowSelect({
       aria-label={label !== "" ? label : Publr.t("Select row")}
       onClick={rowSelectionClicked}
       onChange={rowSelectionChanged}
-      checked={state.selectedRowIds.includes(Publr.dataset("rowId"))}
+      checked={selectedRowIds.value.includes(Publr.dataset("rowId"))}
     />
   );
 }

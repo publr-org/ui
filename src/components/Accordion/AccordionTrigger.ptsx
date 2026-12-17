@@ -1,5 +1,5 @@
 import { Publr, Slot } from "publr-jsx";
-import { state } from "./Accordion.ptsx";
+import { AccordionContext } from "./Accordion.ptsx";
 import { Icon } from "../Icon/Icon.ptsx";
 import { Text } from "../Text/Text.ptsx";
 
@@ -16,6 +16,7 @@ export function AccordionTrigger({
   asChild = false,
   children,
 }: AccordionTriggerProps) {
+  const { values } = AccordionContext.use();
   return (
     <>
       {asChild ? (
@@ -23,7 +24,7 @@ export function AccordionTrigger({
           id={id}
           class={classes}
           data-part="trigger"
-          aria-expanded={state.values.includes(Publr.dataset("value"))}
+          aria-expanded={values.value.includes(Publr.dataset("value"))}
         >
           {children}
         </Slot>
@@ -36,7 +37,7 @@ export function AccordionTrigger({
             classes,
           ]}
           data-part="trigger"
-          aria-expanded={state.values.includes(Publr.dataset("value"))}
+          aria-expanded={values.value.includes(Publr.dataset("value"))}
         >
           <Text variant="heading-sm" classes="min-w-0">
             {children}

@@ -1,5 +1,5 @@
 // Supporting copy under the title — wired onto the panel's
-// aria-describedby by the family effect.
+// aria-describedby by the root's effect.
 
 export type DialogDescriptionProps = {
   id?: string;

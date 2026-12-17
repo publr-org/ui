@@ -1,7 +1,7 @@
 // Explicit close action (header ✕, cancel buttons). Closes the drawer and
 // restores focus to the trigger.
 import { Slot } from "publr-jsx";
-import { closeDrawer } from "./Drawer.ptsx";
+import { DrawerContext } from "./Drawer.ptsx";
 
 export type DrawerCloseProps = {
   id?: string;
@@ -11,6 +11,7 @@ export type DrawerCloseProps = {
 };
 
 export function DrawerClose({ id, classes = "", asChild = false, children }: DrawerCloseProps) {
+  const { closeDrawer } = DrawerContext.use();
   return (
     <>
       {asChild ? (
