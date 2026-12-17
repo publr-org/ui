@@ -1,7 +1,7 @@
 import { Publr } from "publr-jsx";
 import { trapFocus } from "publr/focus";
 
-export const state = Publr.reactive({ open: false });
+export const state = Publr.context({ open: false });
 export const trigger = Publr.ref<HTMLElement>();
 export const backdrop = Publr.ref<HTMLElement>();
 export const panel = Publr.ref<HTMLElement>();

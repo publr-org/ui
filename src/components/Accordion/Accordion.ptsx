@@ -1,9 +1,9 @@
-// Portable accordion root. The family store is declared here at module level
-// — the compiler generates the createLocalStore island from it and sibling
-// part files import `state`/`toggle` to bind through the ancestry wire.
+// Portable accordion root. Its state is a context (`Publr.context`): one for each
+// <Accordion> drawn, and the part files import `state`/`toggle` and reach the
+// nearest Accordion's.
 import { Publr } from "publr-jsx";
 
-export const state = Publr.reactive({
+export const state = Publr.context({
   controlled: false,
   multiple: false,
   changed: false,

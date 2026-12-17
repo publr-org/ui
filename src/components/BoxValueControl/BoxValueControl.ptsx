@@ -1,12 +1,12 @@
-// Composed value editor: a named scale or an arbitrary number+unit. The
-// family store is declared here at module level; the picker parts import
-// `state`/`toggleMode` and bind through the ancestry wire.
+// Composed value editor: a named scale or an arbitrary number+unit. Its
+// state is a context (`Publr.context`): one for each root drawn; the picker
+// parts import `state`/`toggleMode` and reach their root's.
 import { Publr } from "publr-jsx";
 import type { CssUnit } from "../UnitControl/UnitControl.ptsx";
 
 export type BoxValue = string | readonly [number, CssUnit];
 
-export const state = Publr.reactive({
+export const state = Publr.context({
   disabled: false,
   arbitrary: false,
   named: "",

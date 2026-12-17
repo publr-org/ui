@@ -126,7 +126,7 @@ export type DataTableProps = {
   properties?: Array<{ id: string; label: string; shown: boolean; show_href: string }>;
 };
 
-export const state = Publr.reactive({
+export const state = Publr.context({
   address: "",
   columns: [] as NonNullable<DataTableProps["columns"]>,
   rows: [] as NonNullable<DataTableProps["rows"]>,

@@ -1,6 +1,6 @@
-// Compound number+unit field. The family store is declared here at module
-// level; UnitControlInput imports `state` and binds through the ancestry
-// wire, and the composed Select's selectchange bubbles into unitChanged.
+// Compound number+unit field. Its state is a context (`Publr.context`): one
+// for each root drawn; UnitControlInput imports `state` and reads its root's,
+// and the composed Select's selectchange bubbles into unitChanged.
 import { Publr } from "publr-jsx";
 
 export const CSS_UNITS = ["px", "%", "em", "rem", "vw", "vh"] as const;
@@ -8,7 +8,7 @@ export const CSS_UNITS = ["px", "%", "em", "rem", "vw", "vh"] as const;
 export type CssUnit = (typeof CSS_UNITS)[number];
 export type UnitControlValue = readonly [number, CssUnit];
 
-export const state = Publr.reactive({
+export const state = Publr.context({
   disabled: false,
   readOnly: false,
   invalid: false,

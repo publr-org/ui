@@ -1,13 +1,12 @@
 // Compound multi-select combobox root. Selected values render as removable
 // chips inside the field, a text input filters the option list, and the
-// portaled listbox toggles values without closing. The family store is
-// declared here at module level; sibling parts import `state`, the refs, and
-// the actions, and the compiler lowers every reference onto the ancestry wire
-// transport. Values are whitespace-separated tokens — a value must not
-// contain whitespace.
+// portaled listbox toggles values without closing. Its state is a
+// context (`Publr.context`): one for each root drawn; the sibling parts import
+// `state`, the refs, and the actions, and reach the nearest root's. Values are
+// whitespace-separated tokens — a value must not contain whitespace.
 import { Publr } from "publr-jsx";
 
-export const state = Publr.reactive({
+export const state = Publr.context({
   open: false,
   values: "",
   configured: "",

@@ -1,9 +1,9 @@
-// Compound action-menu root. The family store is declared here at module
-// level; sibling parts import `state`, the refs, and the actions, and the
-// compiler lowers every reference onto the ancestry wire transport.
+// Compound action-menu root. Its state is a context (`Publr.context`):
+// one for each root drawn; the sibling parts import `state`, the refs, and the
+// actions, and reach the nearest root's.
 import { Publr } from "publr-jsx";
 
-export const state = Publr.reactive({
+export const state = Publr.context({
   open: false,
   query: "",
   focusIndex: 0,
