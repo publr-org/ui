@@ -27,21 +27,16 @@ const SIZE_CLASSES: Record<SearchFieldSize, string> = {
   md: "rounded-md border-input py-2 text-sm leading-5 focus:border-ring focus:ring-2 focus:ring-ring/25",
 };
 
-export const state = Publr.reactive({
-  autofocus: false,
-});
-
-/** The box takes the cursor once it is in the page, also when drawn after the page loaded
- * (where the browser's own `autofocus` does nothing). */
-const input = Publr.ref((element: HTMLInputElement) => {
-  if (!state.autofocus) return;
-  queueMicrotask(() => {
-    if (element.isConnected) element.focus();
-  });
-});
-
 export function SearchField({ value, label, placeholder = "", size = "lg", icon = true, autofocus = false, classes = "", onInput, onKeyDown }: SearchFieldProps) {
-  state.autofocus = autofocus;
+  const focus = Publr.state(autofocus);
+  /** The box takes the cursor once it is in the page, also when drawn after the page loaded
+   * (where the browser's own `autofocus` does nothing). */
+  const input = Publr.ref((element: HTMLInputElement) => {
+    if (!focus.value) return;
+    queueMicrotask(() => {
+      if (element.isConnected) element.focus();
+    });
+  });
 
   return (
     <div class={["relative", classes]} data-part="search-field">
