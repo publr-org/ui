@@ -5,6 +5,7 @@
 // the sibling parts take them with `MultiSelectContext.use()`, the nearest root's. Values are
 // whitespace-separated tokens — a value must not contain whitespace.
 import { Publr } from "publr-jsx";
+import { mergeClasses } from "publr/class-merge";
 
 export const MultiSelectContext = Publr.context();
 
@@ -243,17 +244,19 @@ export function MultiSelect({
       const chip = holder.ownerDocument.createElement("span");
       chip.dataset.part = "chip";
       chip.dataset.value = value;
-      chip.className =
-        "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-sm bg-ui-accent px-1.5 text-foreground";
+      chip.className = mergeClasses(
+        "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-sm bg-ui-accent px-1.5 text-foreground",
+      );
       const label = holder.ownerDocument.createElement("span");
-      label.className = "min-w-0 truncate text-sm leading-none";
+      label.className = mergeClasses("min-w-0 truncate text-sm leading-none");
       label.textContent = labels.get(value) || value;
       const remove = holder.ownerDocument.createElement("button");
       remove.type = "button";
       remove.dataset.part = "chip-remove";
       remove.setAttribute("aria-label", `Remove ${labels.get(value) || value}`);
-      remove.className =
-        "flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted-foreground hover:bg-foreground/10 hover:text-foreground";
+      remove.className = mergeClasses(
+        "flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted-foreground hover:bg-foreground/10 hover:text-foreground",
+      );
       remove.textContent = "×";
       remove.addEventListener("click", removeChip);
       remove.addEventListener("mousedown", keepFocus);

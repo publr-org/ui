@@ -2,6 +2,7 @@
 // handlers in its body and provides them with <SelectContext>; the sibling parts take
 // them with `SelectContext.use()`, the nearest root's.
 import { Publr } from "publr-jsx";
+import { mergeClasses } from "publr/class-merge";
 
 export const SelectContext = Publr.context();
 
@@ -212,7 +213,7 @@ export function Select({
     for (const text of labels.filter(Boolean)) {
       const ghost = slot.ownerDocument.createElement("span");
       ghost.dataset.part = "sizing-option";
-      ghost.className = "invisible col-start-1 row-start-1 min-w-0 overflow-hidden whitespace-nowrap";
+      ghost.className = mergeClasses("invisible col-start-1 row-start-1 min-w-0 overflow-hidden whitespace-nowrap");
       ghost.setAttribute("aria-hidden", "true");
       ghost.textContent = text;
       slot.append(ghost);

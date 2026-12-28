@@ -80,7 +80,8 @@ export function BoxValueControl({
       pendingNumber.value = input.valueAsNumber;
       pendingUnit.value = unit.value;
     }
-    state[revision]++;
+    if (revision === "inputRevision") inputRevision.value++;
+    else changeRevision.value++;
   };
 
   const rangeInput = (event: Event) => {
